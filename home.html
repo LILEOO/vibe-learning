@@ -112,6 +112,7 @@ h1 { margin: 0 0 22px; text-align: center; font: 600 30px/1.3 var(--f-display); 
 .pill { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; border: 1px solid var(--rule); border-radius: 999px; background: var(--sheet); color: var(--ink-2); padding: 4px 11px; font-size: 12.5px; line-height: 1.4; cursor: pointer; transition: border-color .15s, color .15s, background .15s; }
 .pill:hover, .pill[aria-expanded="true"] { border-color: color-mix(in srgb, var(--accent) 45%, var(--rule)); color: var(--ink); }
 .pill-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pill-lang { font-weight: 500; padding: 4px 10px; }
 .pill-dot { flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--ok); }
 .pill-dot.off { background: var(--ink-3); opacity: .5; }
 .pill-caret { flex: none; opacity: .65; }
@@ -132,22 +133,24 @@ h1 { margin: 0 0 22px; text-align: center; font: 600 30px/1.3 var(--f-display); 
 <main class="home" id="home">
   <div class="home-bar" id="home-bar">
     <button type="button" class="pill" id="btn-model" aria-haspopup="dialog" aria-expanded="false" hidden><span class="pill-dot" id="model-dot"></span><span class="pill-text" id="model-text"></span><svg class="pill-caret" viewBox="0 0 12 12" width="11" height="11" aria-hidden="true"><path d="M3 4.5 6 7.5l3-3" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+    <button type="button" class="pill pill-lang" id="btn-lang" title="切换到英文">EN</button>
   </div>
   <header class="course-head" id="course-head" hidden></header>
   <h1 id="home-title">Vibe Learning</h1>
   <form class="ask-row" id="new">
-    <label for="q" hidden>想学什么</label>
+    <label for="q" id="q-label" hidden>想学什么</label>
     <textarea id="q" rows="1" placeholder="想学什么？" autofocus></textarea>
     <button type="submit" class="send" id="go" title="开始（Enter）" aria-label="开始"><svg viewBox="0 0 24 24" width="19" height="19" aria-hidden="true"><path d="M12 19V5M5.5 11.5 12 5l6.5 6.5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
   </form>
   <div class="starters" id="starters" hidden></div>
   <p class="status" id="status" hidden></p>
-  <div id="projects" hidden><p class="list-h">我的学习</p><div class="list" id="list"></div></div>
-  <div id="models" hidden><p class="list-h">思维模型</p><div class="mlist" id="mlist"></div></div>
+  <div id="projects" hidden><p class="list-h" id="projects-h">我的学习</p><div class="list" id="list"></div></div>
+  <div id="models" hidden><p class="list-h" id="models-h">思维模型</p><div class="mlist" id="mlist"></div></div>
 </main>
 <div class="mpop" id="mpop" role="dialog" aria-label="模型与思考强度" hidden></div>
 <script src="/_vendor/purify.min.js"></script>
 <script type="application/json" id="home-data">__HOME_JSON__</script>
+<script type="application/json" id="i18n-data">__I18N_JSON__</script>
 <script>
 (() => {
   'use strict';
@@ -155,28 +158,40 @@ h1 { margin: 0 0 22px; text-align: center; font: 600 30px/1.3 var(--f-display); 
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
   let data = { topics: [], models: [], page: 0 };
   try { data = JSON.parse($('home-data').textContent); } catch { /* 直接双击打开的文件，没有数据 */ }
+  let I18N = { dict: { zh: {}, en: {} }, starters: { zh: [], en: [] } };
+  try { I18N = JSON.parse($('i18n-data').textContent); } catch { /* 兜底 */ }
+  let cfg = data.config || { lang: 'zh' };
+  const lang = () => (cfg && cfg.lang === 'en' ? 'en' : 'zh');
+  function t(key, vars) {
+    const l = lang();
+    let s = (I18N.dict && I18N.dict[l] && I18N.dict[l][key]) || (I18N.dict && I18N.dict.zh && I18N.dict.zh[key]) || key;
+    if (vars) for (const k of Object.keys(vars)) s = s.replaceAll('{' + k + '}', String(vars[k]));
+    return s;
+  }
 
   // 多久以前
   function ago(iso) {
-    const t = Date.parse(iso);
-    if (!t) return '';
-    const s = (Date.now() - t) / 1000;
-    if (s < 60) return '刚刚';
-    if (s < 3600) return Math.floor(s / 60) + ' 分钟前';
-    if (s < 86400) return Math.floor(s / 3600) + ' 小时前';
-    if (s < 2 * 86400) return '昨天';
-    const d = new Date(t);
-    return (d.getFullYear() === new Date().getFullYear() ? '' : d.getFullYear() + ' 年 ') + (d.getMonth() + 1) + ' 月 ' + d.getDate() + ' 日';
+    const ts = Date.parse(iso);
+    if (!ts) return '';
+    const s = (Date.now() - ts) / 1000;
+    if (s < 60) return t('justNow');
+    if (s < 3600) return t('minsAgo', { n: Math.floor(s / 60) });
+    if (s < 86400) return t('hoursAgo', { n: Math.floor(s / 3600) });
+    if (s < 2 * 86400) return t('yesterday');
+    const d = new Date(ts);
+    const sameYear = d.getFullYear() === new Date().getFullYear();
+    if (lang() === 'en') return d.toLocaleDateString('en-US', sameYear ? { month: 'short', day: 'numeric' } : { year: 'numeric', month: 'short', day: 'numeric' });
+    return (sameYear ? '' : d.getFullYear() + ' 年 ') + (d.getMonth() + 1) + ' 月 ' + d.getDate() + ' 日';
   }
   // 一个项目一张卡片，右下角能删（课程那张叠起来的卡片不能删）
-  const card = (t) => '<div class="pw"><a class="proj" href="/' + encodeURIComponent(t.slug) + '/"><b>' + esc(t.title) + '</b><p>' + esc(t.last || t.scope) + '</p><span>' +
-    [t.count ? t.count + ' 个问题' : '', t.preparing ? '正在准备' : '', ago(t.at)].filter(Boolean).join(' · ') + '</span></a>' +
-    '<button type="button" class="pdel' + (delArm === t.slug ? ' arm' : '') + '" data-del="' + esc(t.slug) + '"' + (deleting.has(t.slug) ? ' disabled' : '') + '>' + delLabel(t.slug) + '</button></div>';
+  const card = (x) => '<div class="pw"><a class="proj" href="/' + encodeURIComponent(x.slug) + '/"><b>' + esc(x.title) + '</b><p>' + esc(x.last || x.scope) + '</p><span>' +
+    [x.count ? t('questionsCount', { n: x.count }) : '', x.preparing ? t('preparing') : '', ago(x.at)].filter(Boolean).join(' · ') + '</span></a>' +
+    '<button type="button" class="pdel' + (delArm === x.slug ? ' arm' : '') + '" data-del="' + esc(x.slug) + '"' + (deleting.has(x.slug) ? ' disabled' : '') + '>' + delLabel(x.slug) + '</button></div>';
   // 删除要点两下：第一下变成「确定删除」，再点才删；点到别处、过 5 秒就恢复。按项目记着，每隔几秒重画列表也还在
   let delArm = null;
   let delTimer = 0;
   const deleting = new Set();
-  const delLabel = (slug) => (deleting.has(slug) ? '正在删除' : delArm === slug ? '确定删除' : '删除');
+  const delLabel = (slug) => (deleting.has(slug) ? t('deleting') : delArm === slug ? t('confirmDelete') : t('delete'));
   function arm(slug) {
     clearTimeout(delTimer);
     delArm = slug;
@@ -190,11 +205,11 @@ h1 { margin: 0 0 22px; text-align: center; font: 600 30px/1.3 var(--f-display); 
     try {
       const r = await fetch('/api/project?slug=' + encodeURIComponent(slug), { method: 'DELETE' });
       if (!r.ok && r.status !== 404) throw new Error('delete');
-      data.topics = (data.topics || []).filter((t) => t.slug !== slug);
+      data.topics = (data.topics || []).filter((x) => x.slug !== slug);
       data.models = (data.models || []).filter((m) => m.slug !== slug);
       say('');
     } catch {
-      say(location.protocol === 'file:' ? '没连上本机服务。' : '没删掉，再试一次。');
+      say(location.protocol === 'file:' ? t('offlineErr') : t('deleteErr'));
     }
     deleting.delete(slug);
     render();
@@ -208,11 +223,11 @@ h1 { margin: 0 0 22px; text-align: center; font: 600 30px/1.3 var(--f-display); 
     if (delArm === b.dataset.del) del(b.dataset.del); else arm(b.dataset.del);
   });
   const courseUrl = (c) => '/_course/' + encodeURIComponent(c.id) + '/';
-  const asked = (ls) => ls.reduce((n, t) => n + (t.count || 0), 0);
+  const asked = (ls) => ls.reduce((n, x) => n + (x.count || 0), 0);
   // 几集加起来多长：「2:02:28」这样的时长相加，按小时说
   function hours(ls) {
-    const sec = ls.reduce((n, t) => { const p = String(t.course.duration || '').split(':').map(Number); return n + (p.length === 3 ? p[0] * 3600 + p[1] * 60 + p[2] : 0); }, 0);
-    return sec ? '约 ' + Math.round(sec / 3600) + ' 小时' : '';
+    const sec = ls.reduce((n, x) => { const p = String(x.course.duration || '').split(':').map(Number); return n + (p.length === 3 ? p[0] * 3600 + p[1] * 60 + p[2] : 0); }, 0);
+    return sec ? t('aboutHours', { n: Math.round(sec / 3600) }) : '';
   }
   function render() {
     const ts = data.topics || [];
@@ -220,11 +235,11 @@ h1 { margin: 0 0 22px; text-align: center; font: 600 30px/1.3 var(--f-display); 
     // 一门课的几集收成一张叠起来的卡片，放在这门课最近学过的那一集的位置
     const items = [];
     const groups = {};
-    for (const t of ts) {
-      if (!t.course) { items.push(t); continue; }
-      const k = t.course.id;
-      if (!groups[k]) { groups[k] = { group: t.course, lessons: [] }; items.push(groups[k]); }
-      groups[k].lessons.push(t);
+    for (const x of ts) {
+      if (!x.course) { items.push(x); continue; }
+      const k = x.course.id;
+      if (!groups[k]) { groups[k] = { group: x.course, lessons: [] }; items.push(groups[k]); }
+      groups[k].lessons.push(x);
     }
     $('projects').hidden = !ts.length;
     $('home').classList.toggle('has-list', ts.length > 0);
@@ -234,12 +249,12 @@ h1 { margin: 0 0 22px; text-align: center; font: 600 30px/1.3 var(--f-display); 
       const ls = it.lessons;
       const n = asked(ls);
       return '<a class="proj stack" href="' + courseUrl(it.group) + '"><b>' + esc(it.group.name) + '</b><p>' + esc(it.group.teacher) + '</p><span>' +
-        [ls.length + ' 集', n ? n + ' 个问题' : '', ago(ls[0].at)].filter(Boolean).join(' · ') + '</span></a>';
+        [t('lessonsCount', { n: ls.length }), n ? t('questionsCount', { n }) : '', ago(ls[0].at)].filter(Boolean).join(' · ') + '</span></a>';
     }).join('');
   }
   // 一门课的页：按第几集排，一集一张卡片
   function renderCourse(ts) {
-    const ls = ts.filter((t) => t.course && t.course.id === data.course).sort((a, b) => (a.course.no || 0) - (b.course.no || 0));
+    const ls = ts.filter((x) => x.course && x.course.id === data.course).sort((a, b) => (a.course.no || 0) - (b.course.no || 0));
     const c = ls[0] ? ls[0].course : { name: data.course, teacher: '' };
     document.title = c.name + ' · Vibe Learning';
     $('home').classList.add('course-view');
@@ -247,12 +262,12 @@ h1 { margin: 0 0 22px; text-align: center; font: 600 30px/1.3 var(--f-display); 
     $('new').hidden = true;
     $('models').hidden = true;
     $('course-head').hidden = false;
-    $('course-head').innerHTML = '<a class="back" href="/"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M4 10.5 12 4l8 6.5V19a1 1 0 0 1-1 1h-4.5v-5.5h-5V20H5a1 1 0 0 1-1-1z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>我的学习</a>' +
-      '<h1>' + esc(c.name) + '</h1><p>' + [c.teacher, ls.length ? ls.length + ' 集' : '', hours(ls)].filter(Boolean).map(esc).join(' · ') + '</p>';
+    $('course-head').innerHTML = '<a class="back" href="/"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M4 10.5 12 4l8 6.5V19a1 1 0 0 1-1 1h-4.5v-5.5h-5V20H5a1 1 0 0 1-1-1z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>' + esc(t('myLearning')) + '</a>' +
+      '<h1>' + esc(c.name) + '</h1><p>' + [c.teacher, ls.length ? t('lessonsCount', { n: ls.length }) : '', hours(ls)].filter(Boolean).map(esc).join(' · ') + '</p>';
     $('projects').hidden = false;
     $('projects').querySelector('.list-h').hidden = true;
-    $('list').innerHTML = ls.length ? ls.map((t) => '<a class="proj" href="/' + encodeURIComponent(t.slug) + '/"><small>' + esc(['第 ' + t.course.no + ' 集', t.course.duration.replace(/:\d\d$/, '')].filter(Boolean).join(' · ')) + '</small><b>' + esc(t.title.replace(/^[A-Za-z]+\d+\s+/, '')) + '</b><p>' + esc(t.scope) + '</p><span>' +
-      [t.count ? t.count + ' 个问题' : '', ago(t.at)].filter(Boolean).join(' · ') + '</span></a>').join('') : '<p class="status">这门课还没有内容。</p>';
+    $('list').innerHTML = ls.length ? ls.map((x) => '<a class="proj" href="/' + encodeURIComponent(x.slug) + '/"><small>' + esc([t('episodeNo', { n: x.course.no }), x.course.duration.replace(/:\d\d$/, '')].filter(Boolean).join(' · ')) + '</small><b>' + esc(x.title.replace(/^[A-Za-z]+\d+\s+/, '')) + '</b><p>' + esc(x.scope) + '</p><span>' +
+      [x.count ? t('questionsCount', { n: x.count }) : '', ago(x.at)].filter(Boolean).join(' · ') + '</span></a>').join('') : '<p class="status">' + esc(t('emptyCourse')) + '</p>';
   }
   render();
 
@@ -280,14 +295,14 @@ h1 { margin: 0 0 22px; text-align: center; font: 600 30px/1.3 var(--f-display); 
     });
   }
   let modelSig = '';
-  function renderModels() {
+  function renderModels(force) {
     const ms = data.models || [];
-    const sig = ms.map((m) => m.slug + m.qa + m.i + m.at).join();
-    if (sig === modelSig) return;
+    const sig = lang() + '|' + ms.map((m) => m.slug + m.qa + m.i + m.at).join();
+    if (!force && sig === modelSig) return;
     modelSig = sig;
     $('models').hidden = !ms.length;
     $('mlist').innerHTML = ms.map((m) => '<a class="model" href="/' + encodeURIComponent(m.slug) + '/#t=' + encodeURIComponent(m.thread) + '&q=' + encodeURIComponent(m.qa) + '&i=' + m.i + '" title="' + esc(m.alt) + '">' +
-      '<div class="dw">' + drawing(m.svg) + '</div><b>' + esc(m.title || '思维模型') + '</b><span>' + [esc(m.project), ago(m.at)].filter(Boolean).join(' · ') + '</span></a>').join('');
+      '<div class="dw">' + drawing(m.svg) + '</div><b>' + esc(m.title || t('mentalModelFallback')) + '</b><span>' + [esc(m.project), ago(m.at)].filter(Boolean).join(' · ') + '</span></a>').join('');
     fixIds($('mlist'));
   }
   if (!data.course) renderModels();
@@ -300,8 +315,10 @@ h1 { margin: 0 0 22px; text-align: center; font: 600 30px/1.3 var(--f-display); 
   });
   $('new').addEventListener('submit', (e) => { e.preventDefault(); start(); });
   // 起步的问题：点一个，填进输入框，直接开始
-  const STARTERS = ['飞机为什么能飞起来？', '大模型是怎么一个字一个字写出回答的？', '复利是怎么让钱越滚越多的？'];
-  $('starters').innerHTML = STARTERS.map((t) => '<button type="button">' + esc(t) + '</button>').join('');
+  function renderStarters() {
+    const list = (I18N.starters && I18N.starters[lang()]) || (I18N.starters && I18N.starters.zh) || [];
+    $('starters').innerHTML = list.map((s) => '<button type="button">' + esc(s) + '</button>').join('');
+  }
   $('starters').addEventListener('click', (e) => {
     const b = e.target.closest('button');
     if (!b || busy) return;
@@ -310,6 +327,20 @@ h1 { margin: 0 0 22px; text-align: center; font: 600 30px/1.3 var(--f-display); 
     start();
   });
   const say = (msg) => { $('status').textContent = msg; $('status').hidden = !msg; };
+
+  function applyLangChrome() {
+    document.documentElement.lang = lang() === 'en' ? 'en' : 'zh-CN';
+    $('btn-lang').textContent = t('langToggle');
+    $('btn-lang').title = t('langToggleTitle');
+    $('q-label').textContent = t('homeInputLabel');
+    $('q').placeholder = t('homeInputPlaceholder');
+    $('go').title = t('homeSendTitle');
+    $('go').setAttribute('aria-label', t('homeSendAria'));
+    $('projects-h').textContent = t('myLearning');
+    $('models-h').textContent = t('mentalModels');
+    $('mpop').setAttribute('aria-label', t('modelDialogAria'));
+    renderStarters();
+  }
 
   // 写了一句话：开一个新项目，跳进去，让它回答这句话
   let busy = false;
@@ -320,20 +351,19 @@ h1 { margin: 0 0 22px; text-align: center; font: 600 30px/1.3 var(--f-display); 
     $('go').disabled = true;
     say('');
     try {
-      const r = await fetch('/api/new', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ q: text }) });
+      const r = await fetch('/api/new', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ q: text, lang: lang() }) });
       const j = await r.json();
       if (!r.ok || !j.slug) throw new Error(j.error || 'new');
       location.href = '/' + encodeURIComponent(j.slug) + '/?ask=' + encodeURIComponent(text);
     } catch {
-      say(location.protocol === 'file:' ? '没连上本机服务。' : '没开成，再试一次。');
+      say(location.protocol === 'file:' ? t('offlineErr') : t('startErr'));
       busy = false;
       $('go').disabled = false;
     }
   }
 
-  // ---------- Agent / 模型 / 思考强度选择器 ----------
+  // ---------- Agent / 模型 / 思考强度选择器 + 中英文切换 ----------
   const EFFORT_SHORT = { low: 'Low', medium: 'Med', high: 'High', xhigh: 'XHigh', max: 'Max' };
-  let cfg = data.config || null;
   let cfgBusy = false;
   const activeBackendObj = () => (cfg && Array.isArray(cfg.backends) ? cfg.backends.find((b) => b.id === cfg.backend) || cfg.backends[0] : null);
   const activeModelObj = () => {
@@ -359,16 +389,16 @@ h1 { margin: 0 0 22px; text-align: center; font: 600 30px/1.3 var(--f-display); 
     const m = activeModelObj();
     const efforts = m && Array.isArray(m.efforts) ? m.efforts : [];
     pop.innerHTML =
-      '<div class="mpop-sec"><div class="mpop-label"><span>Agent</span></div><div class="mpop-seg">' +
+      '<div class="mpop-sec"><div class="mpop-label"><span>' + esc(t('agentLabel')) + '</span></div><div class="mpop-seg">' +
       backends.map((x) => '<button type="button" data-agent="' + esc(x.id) + '" class="' + (x.id === cfg.backend ? 'on' : '') + '"' +
-        (!x.available ? ' disabled title="未安装"' : '') + '><span class="pill-dot' + (x.available ? '' : ' off') + '"></span>' + esc(x.label) + '</button>').join('') +
+        (!x.available ? ' disabled title="' + esc(t('notInstalled')) + '"' : '') + '><span class="pill-dot' + (x.available ? '' : ' off') + '"></span>' + esc(x.label) + '</button>').join('') +
       '</div></div>' +
-      '<div class="mpop-sec"><div class="mpop-label"><span>模型</span>' +
-      (cfg.backend === 'agy' ? '<button type="button" class="mpop-refresh" data-refresh="1" title="刷新模型列表">↻</button>' : '') +
-      '</div><select class="mpop-select" id="mpop-model" aria-label="模型">' +
+      '<div class="mpop-sec"><div class="mpop-label"><span>' + esc(t('modelLabel')) + '</span>' +
+      (cfg.backend === 'agy' ? '<button type="button" class="mpop-refresh" data-refresh="1" title="' + esc(t('refreshModels')) + '">↻</button>' : '') +
+      '</div><select class="mpop-select" id="mpop-model" aria-label="' + esc(t('modelLabel')) + '">' +
       models.map((x) => '<option value="' + esc(x.id) + '"' + (x.id === cfg.model ? ' selected' : '') + '>' + esc(x.label) + '</option>').join('') +
       '</select></div>' +
-      (efforts.length ? '<div class="mpop-sec"><div class="mpop-label"><span>思考强度</span></div><div class="mpop-seg">' +
+      (efforts.length ? '<div class="mpop-sec"><div class="mpop-label"><span>' + esc(t('effortLabel')) + '</span></div><div class="mpop-seg">' +
         efforts.map((lv) => '<button type="button" data-effort="' + esc(lv) + '" class="' + (lv === cfg.effort ? 'on' : '') + '">' + esc(EFFORT_SHORT[lv] || lv) + '</button>').join('') +
         '</div></div>' : '');
   }
@@ -393,8 +423,16 @@ h1 { margin: 0 0 22px; text-align: center; font: 600 30px/1.3 var(--f-display); 
     $('mpop').hidden = true;
     $('btn-model').setAttribute('aria-expanded', 'false');
   }
+  function refreshAll() {
+    applyLangChrome();
+    renderModelPill();
+    renderModelPop();
+    render();
+    if (!data.course) renderModels(true);
+    if (!$('mpop').hidden) positionModelPop();
+  }
   function applyLocalCfgPatch(patch) {
-    if (!cfg) return;
+    if (!cfg) cfg = { lang: 'zh' };
     const bList = Array.isArray(cfg.backends) ? cfg.backends : [];
     const nextB = patch.backend ? bList.find((x) => x.id === patch.backend) || activeBackendObj() : activeBackendObj();
     const models = nextB && Array.isArray(nextB.models) ? nextB.models : [];
@@ -403,6 +441,7 @@ h1 { margin: 0 0 22px; text-align: center; font: 600 30px/1.3 var(--f-display); 
     const desiredE = patch.effort !== undefined ? patch.effort : cfg.effort;
     const nextE = !efforts.length ? null : efforts.includes(desiredE) ? desiredE : (efforts.includes('high') ? 'high' : efforts[0]);
     cfg = Object.assign({}, cfg, {
+      lang: patch.lang === 'en' || patch.lang === 'zh' ? patch.lang : lang(),
       backend: nextB ? nextB.id : cfg.backend,
       backendLabel: nextB ? nextB.label : cfg.backendLabel,
       model: nextM ? nextM.id : cfg.model,
@@ -410,9 +449,7 @@ h1 { margin: 0 0 22px; text-align: center; font: 600 30px/1.3 var(--f-display); 
       effort: nextE,
       effortLabel: nextE ? (EFFORT_SHORT[nextE] === 'Med' ? 'Medium' : EFFORT_SHORT[nextE] || nextE) : '',
     });
-    renderModelPill();
-    renderModelPop();
-    if (!$('mpop').hidden) positionModelPop();
+    refreshAll();
   }
   async function saveCfg(patch) {
     if (cfgBusy) return;
@@ -424,12 +461,11 @@ h1 { margin: 0 0 22px; text-align: center; font: 600 30px/1.3 var(--f-display); 
         cfg = await r.json();
         data.config = cfg;
         data.configRev = cfg.configRev;
-        renderModelPill();
-        renderModelPop();
-        if (!$('mpop').hidden) positionModelPop();
+        refreshAll();
       }
-    } catch { /* 下次重试 */ } finally { cfgBusy = false; }
+    } catch { say(t('saveConfigFailed')); } finally { cfgBusy = false; }
   }
+  $('btn-lang').addEventListener('click', () => saveCfg({ lang: lang() === 'en' ? 'zh' : 'en' }));
   $('btn-model').addEventListener('click', (e) => {
     e.stopPropagation();
     if ($('mpop').hidden) openModelPop(); else closeModelPop();
@@ -445,7 +481,7 @@ h1 { margin: 0 0 22px; text-align: center; font: 600 30px/1.3 var(--f-display); 
       rf.disabled = true;
       try {
         const r = await fetch('/api/config?refresh=1', { cache: 'no-store' });
-        if (r.ok) { cfg = await r.json(); renderModelPill(); renderModelPop(); positionModelPop(); }
+        if (r.ok) { cfg = await r.json(); refreshAll(); }
       } finally { rf.disabled = false; }
     }
   });
@@ -457,6 +493,7 @@ h1 { margin: 0 0 22px; text-align: center; font: 600 30px/1.3 var(--f-display); 
   });
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('mpop').hidden) closeModelPop(); });
   window.addEventListener('resize', () => { if (!$('mpop').hidden) positionModelPop(); });
+  applyLangChrome();
   renderModelPill();
 
   // 每隔几秒看一眼：新项目起好了标题就换上；页面代码改了，手上没在写就刷新
@@ -466,10 +503,11 @@ h1 { margin: 0 0 22px; text-align: center; font: 600 30px/1.3 var(--f-display); 
       const r = await fetch('/api/home', { cache: 'no-store' });
       const j = await r.json();
       if (j.page !== data.page && !q.value.trim() && !busy) { location.reload(); return; }
+      const langChanged = j.config && j.config.lang !== lang();
       data = Object.assign(j, data.course ? { course: data.course } : {});
-      if (j.config) { cfg = j.config; renderModelPill(); renderModelPop(); }
+      if (j.config) { cfg = j.config; if (langChanged) applyLangChrome(); renderModelPill(); renderModelPop(); }
       render();
-      if (!data.course) renderModels();
+      if (!data.course) renderModels(langChanged);
     } catch { /* 服务暂时连不上，下一轮再试 */ }
   }
   setInterval(poll, 4000);

@@ -693,6 +693,17 @@ const runner = `<script>
       }
       document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
       if (!pop.hidden) out.push({ where: '模型选择器', kind: '按 Escape 没关掉模型菜单', detail: '' });
+      // 中英文切换：点切换按钮立即变英文并更新顶栏与输入框文案，不溢出、不导致整页滚动，再切回中文
+      const langBtn = document.getElementById('btn-lang');
+      if (!langBtn) { out.push({ where: '中英文切换', kind: '顶栏没有语言切换按钮', detail: '' }); return; }
+      langBtn.click();
+      if (document.documentElement.lang !== 'en') out.push({ where: '中英文切换', kind: '切英文后 html lang 没变成 en', detail: document.documentElement.lang });
+      if (document.getElementById('btn-map').textContent !== 'Map') out.push({ where: '中英文切换', kind: '切英文后顶栏按钮没变成英文', detail: document.getElementById('btn-map').textContent });
+      if (document.getElementById('ask-input').placeholder !== 'Ask anything that comes to mind') out.push({ where: '中英文切换', kind: '切英文后输入框占位符没变成英文', detail: document.getElementById('ask-input').placeholder });
+      if (langBtn.textContent !== '中文') out.push({ where: '中英文切换', kind: '切英文后语言按钮没显示「中文」', detail: langBtn.textContent });
+      pageScroll('切到英文以后');
+      langBtn.click();
+      if (document.documentElement.lang !== 'zh-CN' || document.getElementById('btn-map').textContent !== '地图') out.push({ where: '中英文切换', kind: '切回中文失败', detail: document.documentElement.lang });
     },
   ];
   let i = 0;

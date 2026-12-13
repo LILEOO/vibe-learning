@@ -25,7 +25,7 @@
 
 ## 换成别的 AI（Codex 等）
 
-只有 `serve.mjs` 的 `startAgent()` 在调 `claude -p`：输入是一段文字（提示词），输出要边写边交出文字（`onDelta`），查资料时报个状态（`onStatus`），最后给出全文。换成别的命令行 AI，改这一个函数，再照 `CLAUDE_TOOLS` 的意思给它同样的权限（能上网、只读项目文件夹、只写 `files/`、不能运行命令）。画图的质量要实际问几个问题看看，回答格式在 `answer-spec.md`。
+命令行 AI 调用统一收口在 `agents.mjs`（目前已支持 Claude Code `claude` 与 Antigravity CLI `agy`）：输入是一段文字（提示词），输出要边写边交出文字（`onDelta`），查资料时报个状态（`onStatus`），最后给出全文与实际使用的模型元数据。接入新的命令行 AI 时，在 `agents.mjs` 里新增对应后端与权限沙箱（注意：Claude 用 `Edit(./files/**)` 白名单，Antigravity 用 `toolPermission: "request-review"` + 对 `topic.json`/`data`/`media`/`source` 及所有 `--add-dir` 来源目录加 `write_file(...)` deny 规则并在提示词中约束只写 `files/`）。画图质量要实际问几个问题验证，回答格式见 `answer-spec.md` 与 `answer-spec.en.md`。
 
 ## 文件
 
@@ -34,12 +34,15 @@
 | `SKILL.md` | Claude Code 的 skill：打开、我想学 X、更新、能读整台电脑、出问题、卸载 |
 | `install.sh` | 安装和更新（Mac）：下载到 `~/.claude/skills/vibe-learning/`、找或下载 Node、运行 `setup.mjs` |
 | `setup.mjs` | 装好以后做的事：检查 Claude Code、做图标、桌面快捷方式、打开首页，最后打印给用户的几句用法 |
-| `serve.mjs` | 本机服务，也是命令行：`node serve.mjs` 打开首页，`node serve.mjs <项目>` 打开某个项目，`stop` 关掉，`run` 前台运行。首页、开新项目（后台开题）、学习页、存取问答、提问都在这里 |
-| `render.mjs` | 现场把 `topic.json` 和回答格式填进 `template.html`；首页的项目列表；检查一个项目的数据格式 |
+| `serve.mjs` | 本机服务，也是命令行：`node serve.mjs` 打开首页，`node serve.mjs <项目>` 打开某个项目，`stop` 关掉，`run` 前台运行。首页、开新项目（后台开题）、学习页、存取问答、`/api/config`、`/api/spec`、提问都在这里 |
+| `agents.mjs` | 多后端命令行 AI 层（`claude` / `agy`）：CLI 检测、动态解析 `agy models` 折叠模型与思考强度、非法状态归一化、权限沙箱与流式进程调用 |
+| `i18n.mjs` | 零依赖中英双语词典（前后端单一事实源） |
+| `render.mjs` | 现场把 `topic.json`、配置、词典和对应语言的回答格式填进 `template.html`；首页的项目列表；检查一个项目的数据格式 |
 | `template.html` | 学习页，所有项目共用，不为某个项目改它。AI 画的 SVG 在这里清理（去掉脚本和外部资源、给 id 加前缀）后放进页面 |
-| `home.html` | 首页：开新项目、学过的项目、收进来的思维模型 |
-| `answer-spec.md` | 回答格式：页面上的 AI 每次都照它答 |
-| `topic-spec.md` | 开题：新项目建好后，后台的 AI 照它起标题、写底稿、想接着问的问题 |
+| `home.html` | 首页：开新项目、学过的项目、收进来的思维模型、顶栏模型/语言切换 |
+| `answer-spec.md`、`answer-spec.en.md` | 中英文回答格式：页面上的 AI 每次都照当前语言对应的一份答 |
+| `topic-spec.md`、`topic-spec.en.md` | 中英文开题规范：新项目建好后，后台 AI 照它起标题、写底稿、想接着问的问题 |
+| `test.mjs` | `node --test test.mjs`：后端解析、权限、`/api/config`、`/api/spec` 与双语词典单测 |
 | `schema.md` | 数据目录、`topic.json`、`data/qa/` 的格式 |
 | `check.mjs` | `node check.mjs <项目目录>`：查数据格式，再用无头 Chrome 打开学习页，宽屏、中等窗口、大屏、手机各一次，把各项交互都点一遍 |
 | `e2e.mjs` | `node e2e.mjs <服务地址> <一句话> <截图目录>`：用 Chrome 调试协议按真实时间走一遍「首页写一句话 → 跳进新项目 → 等回答写完」，会真的花一次回答的额度 |

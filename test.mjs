@@ -309,3 +309,60 @@ test('HTTP /api/config gets, updates, persists backendPrefs, preserves readAnywh
     srv.stop();
   }
 });
+
+test('i18n dictionary has 100% zh/en key parity and localizes tool statuses', async () => {
+  const { LANGS, normalizeLang, DICT, STARTERS, t } = await import('./i18n.mjs');
+  assert.deepEqual(LANGS, ['zh', 'en']);
+  assert.equal(normalizeLang('en'), 'en');
+  assert.equal(normalizeLang('EN'), 'en');
+  assert.equal(normalizeLang('fr'), 'zh');
+
+  const zhKeys = Object.keys(DICT.zh).sort();
+  const enKeys = Object.keys(DICT.en).sort();
+  assert.deepEqual(zhKeys, enKeys, 'zh and en dictionaries must have identical keys');
+  for (const k of zhKeys) {
+    assert.ok(typeof DICT.zh[k] === 'string' && DICT.zh[k].length > 0, `empty zh key ${k}`);
+    assert.ok(typeof DICT.en[k] === 'string' && DICT.en[k].length > 0, `empty en key ${k}`);
+  }
+  assert.ok(Array.isArray(STARTERS.zh) && STARTERS.zh.length >= 3);
+  assert.ok(Array.isArray(STARTERS.en) && STARTERS.en.length >= 3);
+  assert.ok(t('en', 'map').length > 0);
+
+  assert.equal(toolStatus('WebSearch', { query: 'MCP' }, 'en'), 'Searching web "MCP"');
+  assert.equal(toolStatus('WebSearch', { query: 'MCP' }, 'zh'), '在网上搜「MCP」');
+});
+
+test('HTTP /api/spec and lang switching serve English specs and <html lang="en">', async () => {
+  const srv = await startTempServer();
+  try {
+    const spEn = await fetch(srv.base + '/api/spec?lang=en');
+    assert.equal(spEn.status, 200);
+    const jEn = await spEn.json();
+    assert.equal(jEn.lang, 'en');
+    assert.match(jEn.spec, /Answer Format/i);
+
+    const spZh = await fetch(srv.base + '/api/spec?lang=zh');
+    assert.equal(spZh.status, 200);
+    const jZh = await spZh.json();
+    assert.equal(jZh.lang, 'zh');
+    assert.match(jZh.spec, /回答格式/);
+
+    const rPut = await fetch(srv.base + '/api/config', {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json', Origin: srv.base },
+      body: JSON.stringify({ lang: 'en' }),
+    });
+    assert.equal(rPut.status, 200);
+    const cfg = await rPut.json();
+    assert.equal(cfg.lang, 'en');
+
+    const homeHtml = await (await fetch(srv.base + '/')).text();
+    assert.match(homeHtml, /<html lang="en">/);
+
+    const topicHtml = await (await fetch(srv.base + '/demo/')).text();
+    assert.match(topicHtml, /<html lang="en">/);
+    assert.match(topicHtml, /Answer Format/);
+  } finally {
+    srv.stop();
+  }
+});
