@@ -107,9 +107,32 @@ h1 { margin: 0 0 22px; text-align: center; font: 600 30px/1.3 var(--f-display); 
 .starters button { padding: 7px 14px; border: 1px solid var(--rule); border-radius: 999px; background: var(--sheet); color: var(--ink-2); font: inherit; font-size: 14px; cursor: pointer; transition: border-color .15s, color .15s; }
 .starters button:hover { border-color: color-mix(in srgb, var(--accent) 45%, var(--rule)); color: var(--ink); }
 .dw svg { display: block; width: 100%; height: auto; max-height: 300px; overflow: visible; fill: var(--ink); font-family: var(--f-body); font-size: 14px; }
+/* 顶部工具条：极轻的模型/思考强度胶囊与弹出菜单，严守克制风格 */
+.home-bar { display: flex; justify-content: flex-end; align-items: center; gap: 6px; margin: 0 0 18px; }
+.pill { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; border: 1px solid var(--rule); border-radius: 999px; background: var(--sheet); color: var(--ink-2); padding: 4px 11px; font-size: 12.5px; line-height: 1.4; cursor: pointer; transition: border-color .15s, color .15s, background .15s; }
+.pill:hover, .pill[aria-expanded="true"] { border-color: color-mix(in srgb, var(--accent) 45%, var(--rule)); color: var(--ink); }
+.pill-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pill-dot { flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--ok); }
+.pill-dot.off { background: var(--ink-3); opacity: .5; }
+.pill-caret { flex: none; opacity: .65; }
+.mpop { position: fixed; z-index: 65; width: min(304px, calc(100vw - 24px)); padding: 12px; border: 1px solid var(--rule); border-radius: 12px; background: var(--sheet); box-shadow: var(--shadow), 0 12px 32px rgba(22, 32, 43, .14); display: flex; flex-direction: column; gap: 11px; font-size: 13px; color: var(--ink); }
+.mpop-sec { display: flex; flex-direction: column; gap: 6px; }
+.mpop-label { display: flex; align-items: center; justify-content: space-between; font-size: 11.5px; font-weight: 500; color: var(--ink-3); }
+.mpop-refresh { border: 0; background: none; color: var(--ink-3); padding: 2px 4px; border-radius: 5px; cursor: pointer; font-size: 12px; line-height: 1; }
+.mpop-refresh:hover { color: var(--ink); background: var(--code-bg); }
+.mpop-seg { display: flex; gap: 4px; padding: 3px; border: 1px solid var(--rule); border-radius: 9px; background: var(--paper); }
+.mpop-seg button { flex: 1; min-width: 0; display: inline-flex; align-items: center; justify-content: center; gap: 5px; border: 0; background: none; color: var(--ink-2); padding: 5px 6px; border-radius: 6px; font-size: 12.5px; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; transition: background .12s, color .12s; }
+.mpop-seg button:hover:not(:disabled) { color: var(--ink); }
+.mpop-seg button.on { background: var(--sheet); color: var(--ink); font-weight: 600; box-shadow: 0 0 0 1px var(--rule), 0 1px 2px rgba(22, 32, 43, .08); }
+.mpop-seg button:disabled { opacity: .42; cursor: not-allowed; }
+.mpop-select { width: 100%; border: 1px solid var(--rule); border-radius: 8px; background: var(--paper); color: var(--ink); padding: 6px 8px; font: inherit; font-size: 13px; cursor: pointer; }
+.mpop-select:focus { outline: none; border-color: var(--accent); }
 </style>
 
 <main class="home" id="home">
+  <div class="home-bar" id="home-bar">
+    <button type="button" class="pill" id="btn-model" aria-haspopup="dialog" aria-expanded="false" hidden><span class="pill-dot" id="model-dot"></span><span class="pill-text" id="model-text"></span><svg class="pill-caret" viewBox="0 0 12 12" width="11" height="11" aria-hidden="true"><path d="M3 4.5 6 7.5l3-3" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+  </div>
   <header class="course-head" id="course-head" hidden></header>
   <h1 id="home-title">Vibe Learning</h1>
   <form class="ask-row" id="new">
@@ -122,6 +145,7 @@ h1 { margin: 0 0 22px; text-align: center; font: 600 30px/1.3 var(--f-display); 
   <div id="projects" hidden><p class="list-h">我的学习</p><div class="list" id="list"></div></div>
   <div id="models" hidden><p class="list-h">思维模型</p><div class="mlist" id="mlist"></div></div>
 </main>
+<div class="mpop" id="mpop" role="dialog" aria-label="模型与思考强度" hidden></div>
 <script src="/_vendor/purify.min.js"></script>
 <script type="application/json" id="home-data">__HOME_JSON__</script>
 <script>
@@ -307,6 +331,134 @@ h1 { margin: 0 0 22px; text-align: center; font: 600 30px/1.3 var(--f-display); 
     }
   }
 
+  // ---------- Agent / 模型 / 思考强度选择器 ----------
+  const EFFORT_SHORT = { low: 'Low', medium: 'Med', high: 'High', xhigh: 'XHigh', max: 'Max' };
+  let cfg = data.config || null;
+  let cfgBusy = false;
+  const activeBackendObj = () => (cfg && Array.isArray(cfg.backends) ? cfg.backends.find((b) => b.id === cfg.backend) || cfg.backends[0] : null);
+  const activeModelObj = () => {
+    const b = activeBackendObj();
+    return b && Array.isArray(b.models) ? b.models.find((m) => m.id === cfg.model) || b.models[0] : null;
+  };
+  function renderModelPill() {
+    const btn = $('btn-model');
+    if (!cfg || !cfg.modelLabel) { btn.hidden = true; return; }
+    btn.hidden = false;
+    const b = activeBackendObj();
+    $('model-dot').classList.toggle('off', b ? !b.available : false);
+    const parts = [cfg.backendLabel, cfg.modelLabel, cfg.effortLabel].filter(Boolean);
+    $('model-text').textContent = parts.join(' · ');
+    btn.title = parts.join(' · ');
+  }
+  function renderModelPop() {
+    const pop = $('mpop');
+    if (!cfg || pop.hidden) return;
+    const backends = Array.isArray(cfg.backends) ? cfg.backends : [];
+    const b = activeBackendObj();
+    const models = b && Array.isArray(b.models) ? b.models : [];
+    const m = activeModelObj();
+    const efforts = m && Array.isArray(m.efforts) ? m.efforts : [];
+    pop.innerHTML =
+      '<div class="mpop-sec"><div class="mpop-label"><span>Agent</span></div><div class="mpop-seg">' +
+      backends.map((x) => '<button type="button" data-agent="' + esc(x.id) + '" class="' + (x.id === cfg.backend ? 'on' : '') + '"' +
+        (!x.available ? ' disabled title="未安装"' : '') + '><span class="pill-dot' + (x.available ? '' : ' off') + '"></span>' + esc(x.label) + '</button>').join('') +
+      '</div></div>' +
+      '<div class="mpop-sec"><div class="mpop-label"><span>模型</span>' +
+      (cfg.backend === 'agy' ? '<button type="button" class="mpop-refresh" data-refresh="1" title="刷新模型列表">↻</button>' : '') +
+      '</div><select class="mpop-select" id="mpop-model" aria-label="模型">' +
+      models.map((x) => '<option value="' + esc(x.id) + '"' + (x.id === cfg.model ? ' selected' : '') + '>' + esc(x.label) + '</option>').join('') +
+      '</select></div>' +
+      (efforts.length ? '<div class="mpop-sec"><div class="mpop-label"><span>思考强度</span></div><div class="mpop-seg">' +
+        efforts.map((lv) => '<button type="button" data-effort="' + esc(lv) + '" class="' + (lv === cfg.effort ? 'on' : '') + '">' + esc(EFFORT_SHORT[lv] || lv) + '</button>').join('') +
+        '</div></div>' : '');
+  }
+  function positionModelPop() {
+    const pop = $('mpop');
+    const r = $('btn-model').getBoundingClientRect();
+    const w = pop.offsetWidth || 304;
+    const h = pop.offsetHeight || 180;
+    const left = Math.max(12, Math.min(r.right - w, innerWidth - w - 12));
+    const top = Math.max(12, Math.min(r.bottom + 8, innerHeight - h - 12));
+    pop.style.left = left + 'px';
+    pop.style.top = top + 'px';
+  }
+  function openModelPop() {
+    if (!cfg) return;
+    $('mpop').hidden = false;
+    $('btn-model').setAttribute('aria-expanded', 'true');
+    renderModelPop();
+    positionModelPop();
+  }
+  function closeModelPop() {
+    $('mpop').hidden = true;
+    $('btn-model').setAttribute('aria-expanded', 'false');
+  }
+  function applyLocalCfgPatch(patch) {
+    if (!cfg) return;
+    const bList = Array.isArray(cfg.backends) ? cfg.backends : [];
+    const nextB = patch.backend ? bList.find((x) => x.id === patch.backend) || activeBackendObj() : activeBackendObj();
+    const models = nextB && Array.isArray(nextB.models) ? nextB.models : [];
+    const nextM = patch.model ? models.find((x) => x.id === patch.model) || models[0] : (patch.backend && patch.backend !== cfg.backend ? models.find((x) => x.id === nextB.defaultModel) || models[0] : activeModelObj());
+    const efforts = nextM && Array.isArray(nextM.efforts) ? nextM.efforts : [];
+    const desiredE = patch.effort !== undefined ? patch.effort : cfg.effort;
+    const nextE = !efforts.length ? null : efforts.includes(desiredE) ? desiredE : (efforts.includes('high') ? 'high' : efforts[0]);
+    cfg = Object.assign({}, cfg, {
+      backend: nextB ? nextB.id : cfg.backend,
+      backendLabel: nextB ? nextB.label : cfg.backendLabel,
+      model: nextM ? nextM.id : cfg.model,
+      modelLabel: nextM ? nextM.label : cfg.modelLabel,
+      effort: nextE,
+      effortLabel: nextE ? (EFFORT_SHORT[nextE] === 'Med' ? 'Medium' : EFFORT_SHORT[nextE] || nextE) : '',
+    });
+    renderModelPill();
+    renderModelPop();
+    if (!$('mpop').hidden) positionModelPop();
+  }
+  async function saveCfg(patch) {
+    if (cfgBusy) return;
+    if (location.protocol === 'file:') { applyLocalCfgPatch(patch); return; }
+    cfgBusy = true;
+    try {
+      const r = await fetch('/api/config', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(patch) });
+      if (r.ok) {
+        cfg = await r.json();
+        data.config = cfg;
+        data.configRev = cfg.configRev;
+        renderModelPill();
+        renderModelPop();
+        if (!$('mpop').hidden) positionModelPop();
+      }
+    } catch { /* 下次重试 */ } finally { cfgBusy = false; }
+  }
+  $('btn-model').addEventListener('click', (e) => {
+    e.stopPropagation();
+    if ($('mpop').hidden) openModelPop(); else closeModelPop();
+  });
+  $('mpop').addEventListener('click', async (e) => {
+    e.stopPropagation();
+    const ag = e.target.closest('[data-agent]');
+    if (ag && !ag.disabled) { saveCfg({ backend: ag.dataset.agent }); return; }
+    const ef = e.target.closest('[data-effort]');
+    if (ef) { saveCfg({ effort: ef.dataset.effort }); return; }
+    const rf = e.target.closest('[data-refresh]');
+    if (rf && location.protocol !== 'file:') {
+      rf.disabled = true;
+      try {
+        const r = await fetch('/api/config?refresh=1', { cache: 'no-store' });
+        if (r.ok) { cfg = await r.json(); renderModelPill(); renderModelPop(); positionModelPop(); }
+      } finally { rf.disabled = false; }
+    }
+  });
+  $('mpop').addEventListener('change', (e) => {
+    if (e.target && e.target.id === 'mpop-model') saveCfg({ model: e.target.value });
+  });
+  document.addEventListener('click', (e) => {
+    if (!$('mpop').hidden && !$('mpop').contains(e.target) && !$('btn-model').contains(e.target)) closeModelPop();
+  });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('mpop').hidden) closeModelPop(); });
+  window.addEventListener('resize', () => { if (!$('mpop').hidden) positionModelPop(); });
+  renderModelPill();
+
   // 每隔几秒看一眼：新项目起好了标题就换上；页面代码改了，手上没在写就刷新
   async function poll() {
     if (document.visibilityState === 'hidden' || location.protocol === 'file:') return;
@@ -315,6 +467,7 @@ h1 { margin: 0 0 22px; text-align: center; font: 600 30px/1.3 var(--f-display); 
       const j = await r.json();
       if (j.page !== data.page && !q.value.trim() && !busy) { location.reload(); return; }
       data = Object.assign(j, data.course ? { course: data.course } : {});
+      if (j.config) { cfg = j.config; renderModelPill(); renderModelPop(); }
       render();
       if (!data.course) renderModels();
     } catch { /* 服务暂时连不上，下一轮再试 */ }

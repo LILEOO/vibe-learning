@@ -175,3 +175,137 @@ test('toolStatus and errorCode handle both Claude and Antigravity tool names', (
   assert.equal(errorCode('rate limit 429'), 'rate_limited');
   assert.equal(errorCode('ECONNREFUSED'), 'network');
 });
+
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { spawn } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+
+const REPO_DIR = path.dirname(fileURLToPath(import.meta.url));
+
+async function startTempServer() {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'vl-test-'));
+  fs.writeFileSync(path.join(home, 'settings.json'), JSON.stringify({ readAnywhere: true }, null, 2) + '\n');
+  const topicDir = path.join(home, 'demo');
+  fs.mkdirSync(path.join(topicDir, 'data', 'qa'), { recursive: true });
+  fs.writeFileSync(path.join(topicDir, 'topic.json'), JSON.stringify({
+    schema: 2,
+    slug: 'demo',
+    title: 'Demo Topic',
+    scope: 'Test scope',
+    learner: 'Beginner',
+    sources: [],
+    brief: 'Demo brief',
+    starters: ['What is this?'],
+    createdAt: '2026-12-14T00:00:00.000Z',
+  }, null, 2) + '\n');
+
+  const port = 4300 + Math.floor(Math.random() * 500);
+  const base = `http://127.0.0.1:${port}`;
+  const child = spawn(process.execPath, [path.join(REPO_DIR, 'serve.mjs'), 'run'], {
+    env: { ...process.env, VIBE_LEARNING_HOME: home, VIBE_LEARNING_PORT: String(port) },
+    stdio: ['ignore', 'pipe', 'pipe'],
+  });
+
+  let ready = false;
+  for (let i = 0; i < 60; i++) {
+    try {
+      const r = await fetch(base + '/__vl', { signal: AbortSignal.timeout(300) });
+      if (r.ok) { ready = true; break; }
+    } catch { /* wait */ }
+    await new Promise((r) => setTimeout(r, 100));
+  }
+  assert.ok(ready, 'temp serve.mjs failed to start');
+
+  return {
+    home,
+    port,
+    base,
+    stop() {
+      child.kill('SIGTERM');
+      fs.rmSync(home, { recursive: true, force: true });
+    },
+  };
+}
+
+test('HTTP /api/config gets, updates, persists backendPrefs, preserves readAnywhere, and enforces origin/content-type', async () => {
+  const srv = await startTempServer();
+  try {
+    // 1. GET /api/config
+    const r1 = await fetch(srv.base + '/api/config');
+    assert.equal(r1.status, 200);
+    const c1 = await r1.json();
+    assert.ok(['claude', 'agy'].includes(c1.backend));
+    assert.ok(typeof c1.model === 'string' && c1.model.length > 0);
+    assert.ok(Array.isArray(c1.backends) && c1.backends.length === 2);
+    assert.ok(typeof c1.configRev === 'number');
+
+    // 2. Origin & Content-Type guards
+    const badOrigin = await fetch(srv.base + '/api/config', {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json', Origin: 'http://evil.example' },
+      body: JSON.stringify({ backend: 'agy' }),
+    });
+    assert.equal(badOrigin.status, 403);
+
+    const badType = await fetch(srv.base + '/api/config', {
+      method: 'PUT',
+      headers: { 'Content-Type': 'text/plain', Origin: srv.base },
+      body: '{}',
+    });
+    assert.equal(badType.status, 415);
+
+    const revBefore = await (await fetch(srv.base + '/demo/api/rev')).json();
+    assert.ok(typeof revBefore.configRev === 'number');
+
+    // 3. Switch to agy + specific model/effort
+    await new Promise((r) => setTimeout(r, 20));
+    const agyCat = c1.backends.find((b) => b.id === 'agy');
+    const agyModelWithEfforts = agyCat.models.find((m) => m.efforts.length >= 2) || agyCat.models[0];
+    const targetEffort = agyModelWithEfforts.efforts[0] || null;
+    const r2 = await fetch(srv.base + '/api/config', {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json', Origin: srv.base },
+      body: JSON.stringify({ backend: 'agy', model: agyModelWithEfforts.id, effort: targetEffort }),
+    });
+    assert.equal(r2.status, 200);
+    const c2 = await r2.json();
+    assert.equal(c2.backend, 'agy');
+    assert.equal(c2.model, agyModelWithEfforts.id);
+    assert.equal(c2.effort, targetEffort);
+
+    // Verify settings.json preserves readAnywhere: true and stores backendPrefs
+    const saved = JSON.parse(fs.readFileSync(path.join(srv.home, 'settings.json'), 'utf8'));
+    assert.equal(saved.readAnywhere, true);
+    assert.equal(saved.backend, 'agy');
+    assert.equal(saved.backendPrefs.agy.model, agyModelWithEfforts.id);
+
+    // 4. Switch to claude -> sonnet/medium, then back to agy and verify agy prefs restored
+    const r3 = await fetch(srv.base + '/api/config', {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json', Origin: srv.base },
+      body: JSON.stringify({ backend: 'claude', model: 'sonnet', effort: 'medium' }),
+    });
+    const c3 = await r3.json();
+    assert.equal(c3.backend, 'claude');
+    assert.equal(c3.model, 'sonnet');
+    assert.equal(c3.effort, 'medium');
+
+    const r4 = await fetch(srv.base + '/api/config', {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json', Origin: srv.base },
+      body: JSON.stringify({ backend: 'agy' }),
+    });
+    const c4 = await r4.json();
+    assert.equal(c4.backend, 'agy');
+    assert.equal(c4.model, agyModelWithEfforts.id);
+    assert.equal(c4.effort, targetEffort);
+
+    // 5. rev endpoint reflects updated configRev
+    const revAfter = await (await fetch(srv.base + '/demo/api/rev')).json();
+    assert.ok(revAfter.configRev >= revBefore.configRev);
+  } finally {
+    srv.stop();
+  }
+});

@@ -14,16 +14,56 @@ const arr = (v) => (Array.isArray(v) ? v : []);
 export const embed = (v) => JSON.stringify(v).replace(/</g, '\\u003c').replace(/\u2028/g, '\\u2028').replace(/\u2029/g, '\\u2029');
 export const escapeHtml = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 
-// 学习页：模板 + 这个项目的 topic.json + 回答格式
-export function renderTopic(dir) {
+// 学习页默认配置兜底（用于 check.mjs 直接 file:// 打开时）
+const FALLBACK_CONFIG = {
+  lang: 'zh',
+  backend: 'claude',
+  backendLabel: 'Claude Code',
+  model: 'opus',
+  modelLabel: 'Claude Opus',
+  effort: 'high',
+  effortLabel: 'High',
+  resolvedModel: 'opus',
+  configRev: 0,
+  backends: [
+    {
+      id: 'claude',
+      label: 'Claude Code',
+      available: true,
+      defaultModel: 'opus',
+      defaultEffort: 'high',
+      models: [
+        { id: 'opus', label: 'Claude Opus', efforts: ['low', 'medium', 'high', 'xhigh', 'max'] },
+        { id: 'sonnet', label: 'Claude Sonnet', efforts: ['low', 'medium', 'high', 'xhigh', 'max'] },
+        { id: 'haiku', label: 'Claude Haiku', efforts: ['low', 'medium', 'high'] },
+      ],
+    },
+    {
+      id: 'agy',
+      label: 'Antigravity',
+      available: true,
+      defaultModel: 'gemini-4-neon',
+      defaultEffort: 'high',
+      models: [
+        { id: 'gemini-4-neon', label: 'Gemini 4 Neon', efforts: ['low', 'medium', 'high', 'xhigh'] },
+        { id: 'gemini-pro-orchestrator-neon', label: 'Orchestrator (Neon)', efforts: [] },
+      ],
+    },
+  ],
+};
+
+// 学习页：模板 + 这个项目的 topic.json + 回答格式 + 当前配置
+export function renderTopic(dir, opts = {}) {
   const topic = readJson(path.join(dir, 'topic.json'));
   if (!topic) return null;
+  const config = opts.config || FALLBACK_CONFIG;
   const spec = fs.readFileSync(path.join(HERE, 'answer-spec.md'), 'utf8');
   const template = fs.readFileSync(path.join(HERE, 'template.html'), 'utf8');
   return '<!DOCTYPE html>\n<html lang="zh-CN">\n' + template
     .replace('__TITLE__', () => escapeHtml(topic.title || 'Vibe Learning'))
     .replace('__TOPIC_JSON__', () => embed(topic))
-    .replace('__SPEC_JSON__', () => embed(spec)) + '\n</html>\n';
+    .replace('__SPEC_JSON__', () => embed(spec))
+    .replace('__CONFIG_JSON__', () => embed(config)) + '\n</html>\n';
 }
 
 // 页面代码最后改动的时间：模板或回答格式改了，开着的页面就刷新

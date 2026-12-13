@@ -5,7 +5,7 @@
 | 文件 | 谁写 | 内容 |
 |---|---|---|
 | `profile.json` | 学习者（可选） | `{"learner": "学习者是谁、喜欢怎么学"}`，新开的项目都带上这段；没有就用默认的 |
-| `settings.json` | 学习者（可选） | `{"readAnywhere": true}`：页面上的 AI 能读这台电脑上所有的文件。不写的话，只读得到项目自己的文件夹和 `sources` 里写的路径 |
+| `settings.json` | 页面 / 学习者（可选） | `{"readAnywhere": true, "lang": "zh"\|"en", "backend": "claude"\|"agy", "model": "...", "effort": "low"\|"medium"\|"high"\|"xhigh"\|"max"\|null, "backendPrefs": {...}}`：控制文件读取范围、界面与回答语言、当前使用的 Agent / 模型 / 思考强度。未写时按默认兼容规则自动决定 |
 | `server.log` | 服务 | 日志 |
 | `<slug>/topic.json` | 首页开项目时服务写，后台开题再补全 | 项目名、学习者、资料在哪、底稿、起步问题 |
 | `<slug>/data/qa/<id>.json` | 页面写 | 一次问答 |
@@ -67,6 +67,12 @@
     { "t": "view", "kind": "flow", "…": "…" }
   ],
   "interrupted": true,                 // 可选：回答中途断了，存下的是收到的部分
+  "agent": {                           // 可选：这次回答实际使用的后端、模型与思考强度（旧数据没有此字段也能正常显示）
+    "backend": "agy",
+    "model": "gemini-4-neon",
+    "effort": "high",                  // 固定预算模型省略此字段
+    "resolvedModel": "gemini-4-neon-high" // 与 model 相同时省略
+  },
   "marks": [                           // 可选：学习者在这个回答里标黄的地方
     { "start": 12, "end": 40, "text": "标记的原文" }  // 在回答文字（textContent）里的位置；对不上时按原文找
   ],

@@ -16,7 +16,7 @@ import os from 'node:os';
 import { spawn, execFile } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { HERE, SLUG, embed, renderTopic, codeRev, listTopics, listModels } from './render.mjs';
-import { startAgent } from './agents.mjs';
+import { getBackendCatalogs, resolveConfigState, startAgent } from './agents.mjs';
 
 // 数据目录和端口：环境变量 VIBE_LEARNING_HOME、VIBE_LEARNING_PORT 可以换（VISUAL_LEARNING_* 是旧名字，也认）
 const ROOT = process.env.VIBE_LEARNING_HOME || process.env.VISUAL_LEARNING_HOME || path.join(os.homedir(), '.vibe-learning');
@@ -129,16 +129,18 @@ async function handle(req, res) {
   const parts = url.pathname.split('/').filter(Boolean);
 
   // 首页：学过的项目，和开新项目的输入框
-  if (!parts.length) return html(res, homePage());
+  if (!parts.length) return html(res, await homePage());
   // 一门课的页：这门课的每一集。项目名里没有下划线，不会撞上
   if (parts[0] === '_course' && parts.length === 2 && req.method === 'GET') {
     if (!url.pathname.endsWith('/')) { res.writeHead(302, { Location: url.pathname + '/' }); return res.end(); }
     let id;
     try { id = decodeURIComponent(parts[1]); } catch { return json(res, 400, { error: 'path' }); }
-    return html(res, homePage(id));
+    return html(res, await homePage(id));
   }
   if (parts[0] === 'api') {
-    if (req.method === 'GET' && parts[1] === 'home') return json(res, 200, homeData());
+    if (req.method === 'GET' && parts[1] === 'home') return json(res, 200, await homeData());
+    if (req.method === 'GET' && parts[1] === 'config') return json(res, 200, await currentConfig(url.searchParams.get('refresh') === '1'));
+    if (req.method === 'PUT' && parts[1] === 'config') return updateConfig(req, res);
     if (req.method === 'POST' && parts[1] === 'new') return newTopic(req, res);
     if (req.method === 'DELETE' && parts[1] === 'project') return deleteTopic(res, url.searchParams.get('slug'));
     return json(res, 404, { error: 'not_found' });
@@ -152,7 +154,7 @@ async function handle(req, res) {
       res.writeHead(302, { Location: '/' + slug + '/' + url.search });
       return res.end();
     }
-    return html(res, renderTopic(dir));
+    return html(res, renderTopic(dir, { config: await currentConfig() }));
   }
   // 课程项目：截图在项目的 media/ 里；视频是 topic.json 里 course.video 写的那一个文件
   if (req.method === 'GET' && parts[1] === 'media' && parts.length === 3) return sendMedia(req, res, dir, parts[2]);
@@ -218,11 +220,73 @@ async function handle(req, res) {
   return json(res, 404, { error: 'not_found' });
 }
 
-// 首页：学过的项目、收进来的思维模型
-const homeData = () => ({ topics: listTopics(ROOT), models: listModels(ROOT), page: codeRev() });
+// 首页：学过的项目、收进来的思维模型、当前模型与语言配置
+async function homeData() {
+  return { topics: listTopics(ROOT), models: listModels(ROOT), page: codeRev(), configRev: settingsRev(), config: await currentConfig() };
+}
 // course：打开的是哪门课的页（没有就是首页）
-function homePage(course) {
-  return fs.readFileSync(path.join(HERE, 'home.html'), 'utf8').replace('__HOME_JSON__', () => embed({ ...homeData(), ...(course ? { course } : {}) }));
+async function homePage(course) {
+  const data = await homeData();
+  return fs.readFileSync(path.join(HERE, 'home.html'), 'utf8').replace('__HOME_JSON__', () => embed({ ...data, ...(course ? { course } : {}) }));
+}
+
+function settingsRev() {
+  try { return fs.statSync(path.join(ROOT, 'settings.json')).mtimeMs; } catch { return 0; }
+}
+
+function currentLang(s = settings()) {
+  const raw = String(s.lang ?? process.env.VIBE_LEARNING_LANG ?? 'zh').trim().toLowerCase();
+  return raw === 'en' ? 'en' : 'zh';
+}
+
+async function currentConfig(refresh = false) {
+  const s = settings();
+  const catalogs = await getBackendCatalogs({ refresh, env: process.env });
+  const resolved = resolveConfigState({ settings: s, env: process.env, catalogs });
+  return { lang: currentLang(s), ...resolved, configRev: settingsRev() };
+}
+
+async function updateConfig(req, res) {
+  const body = await readBody(req, res);
+  if (body === undefined) return;
+  if (!body || typeof body !== 'object' || Array.isArray(body)) return json(res, 400, { error: 'config' });
+
+  const prev = settings();
+  const next = { ...prev };
+  if (body.lang === 'zh' || body.lang === 'en') next.lang = body.lang;
+
+  const catalogs = await getBackendCatalogs({ refresh: body.refresh === true, env: process.env });
+  const current = resolveConfigState({ settings: prev, env: process.env, catalogs });
+  const targetBackend = body.backend === 'claude' || body.backend === 'agy' ? body.backend : current.backend;
+  const switchedBackend = targetBackend !== current.backend;
+
+  const draft = { ...next, backend: targetBackend };
+  if (switchedBackend && body.model === undefined) {
+    delete draft.model;
+    if (body.effort === undefined) delete draft.effort;
+  }
+  if (typeof body.model === 'string' && body.model.trim()) {
+    draft.model = body.model.trim();
+    if (body.effort === undefined) draft.effort = current.effort;
+  }
+  if (body.effort === null || typeof body.effort === 'string') {
+    draft.effort = body.effort;
+  }
+
+  const resolved = resolveConfigState({ settings: draft, env: process.env, catalogs });
+  const prefs = prev.backendPrefs && typeof prev.backendPrefs === 'object' ? { ...prev.backendPrefs } : {};
+  prefs[resolved.backend] = { model: resolved.model, effort: resolved.effort };
+
+  const persisted = {
+    ...prev,
+    lang: currentLang(next),
+    backend: resolved.backend,
+    model: resolved.model,
+    effort: resolved.effort,
+    backendPrefs: prefs,
+  };
+  writeJson(path.join(ROOT, 'settings.json'), persisted);
+  return json(res, 200, { lang: persisted.lang, ...resolved, configRev: settingsRev() });
 }
 
 // ---------- 开新项目 ----------
@@ -426,7 +490,7 @@ function sendVideo(req, res, dir) {
 function rev(dir) {
   const mtime = (f) => { try { return fs.statSync(f).mtimeMs; } catch { return 0; } };
   const files = listFiles(dir);
-  const out = { page: codeRev(), topic: mtime(path.join(dir, 'topic.json')), files: files.length + ':' + (files[0]?.mtime ?? 0), docs: {} };
+  const out = { page: codeRev(), configRev: settingsRev(), topic: mtime(path.join(dir, 'topic.json')), files: files.length + ':' + (files[0]?.mtime ?? 0), docs: {} };
   for (const col of COLS) {
     let names = [];
     try { names = fs.readdirSync(path.join(dir, 'data', col)); } catch { continue; }
@@ -444,12 +508,18 @@ async function ask(req, res, dir) {
   const useTools = body.tools !== false;
   if (useTools) fs.mkdirSync(path.join(dir, 'files'), { recursive: true });
 
+  const override = {};
+  if (body.backend === 'claude' || body.backend === 'agy') override.backend = body.backend;
+  if (typeof body.model === 'string' && body.model.trim()) override.model = body.model.trim();
+  if (body.effort === null || typeof body.effort === 'string') override.effort = body.effort;
+
   res.writeHead(200, { 'Content-Type': 'application/x-ndjson; charset=utf-8', 'Cache-Control': 'no-store' });
   const send = (o) => { if (!res.destroyed && !res.writableEnded) res.write(JSON.stringify(o) + '\n'); };
   const run = runAgent({
     prompt: flatten(turns),
     cwd: dir,
     tools: useTools ? 'learn' : 'none',
+    override,
     onDelta: (d) => send({ delta: d }),
     // 它去查资料了：告诉页面在查什么；之前说的话作废，回答以查完之后的为准
     onStatus: (s) => send({ status: s, reset: true }),
