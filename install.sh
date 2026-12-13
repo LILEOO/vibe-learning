@@ -28,16 +28,20 @@ main() {
 
   [ "$(uname -s)" = "Darwin" ] || fail "Vibe Learning 目前只支持 Mac。"
 
-  # ---------- 1. Claude Code ----------
-  step "检查 Claude Code"
+  # ---------- 1. Claude Code / Antigravity CLI ----------
+  step "检查命令行 AI（Claude Code / Antigravity）"
   CLAUDE="$(command -v claude 2>/dev/null || true)"
-  for c in "$HOME/.local/bin/claude" "$HOME/.claude/local/claude" /opt/homebrew/bin/claude /usr/local/bin/claude; do
+  for c in "$HOME/.local/bin/claude" "$HOME/.npm-global/bin/claude" "$HOME/.claude/local/claude" /opt/homebrew/bin/claude /usr/local/bin/claude; do
     if [ -z "$CLAUDE" ] && [ -x "$c" ]; then CLAUDE="$c"; fi
   done
-  [ -n "$CLAUDE" ] || fail "这台电脑上找不到 Claude Code。先装好它并登录（https://claude.com/claude-code），再运行一次。"
-  # 图标会记下现在的 PATH，确保里面有 claude
-  export PATH="$(dirname "$CLAUDE"):$PATH"
-  echo "  找到了：$CLAUDE"
+  AGY="$(command -v agy 2>/dev/null || true)"
+  for a in "$HOME/.local/bin/agy" "$HOME/.gemini/antigravity/bin/agy" /opt/homebrew/bin/agy /usr/local/bin/agy; do
+    if [ -z "$AGY" ] && [ -x "$a" ]; then AGY="$a"; fi
+  done
+  [ -n "$CLAUDE" ] || [ -n "$AGY" ] || fail "这台电脑上找不到 Claude Code（claude）或 Antigravity CLI（agy）。先装好其中任意一个并登录，再运行一次。"
+  # 图标会记下现在的 PATH，确保里面包含找到的命令行工具
+  if [ -n "$AGY" ]; then export PATH="$(dirname "$AGY"):$PATH"; echo "  找到了 Antigravity：$AGY"; fi
+  if [ -n "$CLAUDE" ]; then export PATH="$(dirname "$CLAUDE"):$PATH"; echo "  找到了 Claude Code：$CLAUDE"; fi
 
   # ---------- 2. 程序 ----------
   step "下载 Vibe Learning"
@@ -67,6 +71,21 @@ main() {
     mkdir -p "$DIR"
     rsync -a --delete --exclude .git --exclude local "$SRC/" "$DIR/"
     echo "  下载好了"
+  fi
+
+  # 若检测到 Antigravity（或显式指定 VIBE_LEARNING_AGY_SKILL_DIR），同步建软链让 /vibe-learning 在 Antigravity 里也能用
+  AGY_SKILL_DIR="${VIBE_LEARNING_AGY_SKILL_DIR:-}"
+  if [ -z "$AGY_SKILL_DIR" ] && [ -n "$AGY" ] && [ -z "${VIBE_LEARNING_DIR:-}" ]; then
+    AGY_SKILL_DIR="$HOME/.gemini/config/skills"
+  fi
+  if [ -n "$AGY_SKILL_DIR" ]; then
+    mkdir -p "$AGY_SKILL_DIR"
+    AGY_LINK="$AGY_SKILL_DIR/vibe-learning"
+    if [ -L "$AGY_LINK" ]; then rm -f "$AGY_LINK"; fi
+    if [ ! -e "$AGY_LINK" ]; then
+      ln -s "$DIR" "$AGY_LINK"
+      echo "  已链接 Antigravity skill：$AGY_LINK"
+    fi
   fi
 
   # ---------- 3. Node ----------
