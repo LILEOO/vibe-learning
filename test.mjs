@@ -366,3 +366,34 @@ test('HTTP /api/spec and lang switching serve English specs and <html lang="en">
     srv.stop();
   }
 });
+
+test('parseAgyModels parses single-tab-separated piped agy models output and bare-before-variant order', () => {
+  const piped = [
+    'gemini-4-neon-high\tGemini 4 Neon (High)',
+    'gemini-4-neon-low\tGemini 4 Neon (Low)',
+    'gemini-4-carbon-high\tGemini 4 Carbon (High)',
+    'gemini-pro-orchestrator-neon\tOrchestrator (Neon)',
+    'custom-foo\tCustom Foo',
+    'custom-foo-high\tCustom Foo (High)',
+  ].join('\n');
+  const models = parseAgyModels(piped);
+  assert.ok(models.some((m) => m.id === 'gemini-4-carbon'), 'must parse tab-separated models without falling back');
+  assert.ok(models.some((m) => m.id === 'gemini-pro-orchestrator-neon'), 'must parse tab-separated fixed models');
+  const foo = models.find((m) => m.id === 'custom-foo');
+  assert.ok(foo && foo.variants?.high === 'custom-foo-high', 'must initialize variants if bare slug preceded variant');
+});
+
+test('template.html renderComposer preserves note-page placeholder and localizes English sub-prompts/views', () => {
+  const tpl = fs.readFileSync(path.join(REPO_DIR, 'template.html'), 'utf8');
+  assert.ok(
+    !tpl.includes("retellOf(S.page) && !pageQAs(S.page).length ? L('retellPlaceholder') : L('askPlaceholder')"),
+    'renderComposer must check S.page for askPagePlaceholder instead of overwriting note-page placeholder',
+  );
+  assert.ok(tpl.includes("L('colorMark')"), 'note color picker button must use L("colorMark")');
+  assert.ok(tpl.includes("L('clearColor')"), 'color popover clear button must use L("clearColor")');
+  assert.ok(tpl.includes('[Retell Page]'), 'retellBrief must support English prompt framing');
+  assert.ok(tpl.includes('Q: '), 'qaGist must support English framing');
+
+  const home = fs.readFileSync(path.join(REPO_DIR, 'home.html'), 'utf8');
+  assert.ok(home.includes('cfgSig('), 'home.html poll() must guard renderModelPop() with config signature');
+});

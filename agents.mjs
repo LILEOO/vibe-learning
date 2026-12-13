@@ -102,7 +102,7 @@ export function parseAgyModels(raw) {
     // 同一行可能包含多个 \r 覆写的 spinner 帧，取最后一个非空段
     const segment = line.split('\r').map((s) => s.trim()).filter(Boolean).pop() || '';
     if (!segment || /Fetching available models/i.test(segment)) continue;
-    const m = /^([a-z0-9][a-z0-9._-]*)\s{2,}(.+?)\s*$/i.exec(segment);
+    const m = /^([a-z0-9][a-z0-9._-]*)(?:\t+|\s{2,})(.+?)\s*$/i.exec(segment);
     if (!m) continue;
     const slug = m[1].trim();
     const rawLabel = m[2].trim();
@@ -117,6 +117,7 @@ export function parseAgyModels(raw) {
         families.set(familyId, fam);
         order.push(fam);
       }
+      if (!fam.variants) fam.variants = {};
       if (!fam.efforts.includes(effort)) fam.efforts.push(effort);
       fam.variants[effort] = slug;
     } else if (!families.has(slug)) {
@@ -157,7 +158,7 @@ export function buildAgyPermissions(cwd, tools, dirs = [], wide = false) {
     allow.push('read_url(*)', `read_file(${cwd})`, ...safeDirs.map((d) => `read_file(${d})`));
     if (wide) allow.push('read_file(*)');
   } else {
-    deny.push('write_file(*)', 'read_url(*)');
+    deny.push('write_file(*)', 'read_file(*)', 'read_url(*)');
   }
   return { toolPermission: 'request-review', permissions: { deny, allow } };
 }

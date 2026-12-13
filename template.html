@@ -630,6 +630,8 @@ small { display: block; font-size: 12.5px; color: var(--ink-3); line-height: 1.5
     if (vars) for (const k of Object.keys(vars)) s = s.replaceAll('{' + k + '}', String(vars[k]));
     return s;
   }
+  const kindName = (k) => (I18N.dict && I18N.dict[lang()] && I18N.dict[lang()]['kind_' + k]) || KINDS[k] || '';
+  const relName = (r) => (I18N.dict && I18N.dict[lang()] && I18N.dict[lang()]['rel_' + r]) || REL[r] || r || L('relRelated');
   const errMsg = (code) => L('err_' + (code || 'upstream_error'));
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
   const now = () => new Date().toISOString();
@@ -716,12 +718,13 @@ small { display: block; font-size: 12.5px; color: var(--ink-3); line-height: 1.5
       });
       const f = (x) => x.toFixed(2);
       const svg = '<svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">' + pts.map((p) => '<line x1="50" y1="50" x2="' + f(p.x) + '" y2="' + f(p.y) + '" class="r-' + esc(p.l.rel) + '"/>').join('') + '</svg>';
-      const labels = pts.map((p) => '<span class="wl r-' + esc(p.l.rel) + '" style="left:' + f(50 + (p.x - 50) * 0.5) + '%;top:' + f(50 + (p.y - 50) * 0.5) + '%">' + esc(REL[p.l.rel] || p.l.rel || '相关') + '</span>').join('');
+      const labels = pts.map((p) => '<span class="wl r-' + esc(p.l.rel) + '" style="left:' + f(50 + (p.x - 50) * 0.5) + '%;top:' + f(50 + (p.y - 50) * 0.5) + '%">' + esc(relName(p.l.rel)) + '</span>').join('');
       const nodes = pts.map((p) => '<div class="wn" style="left:' + f(p.x) + '%;top:' + f(p.y) + '%"><b>' + esc(p.l.name) + '</b>' + note(p.l.note) + '</div>').join('');
       const center = '<div class="wn wc" style="left:50%;top:50%"><b>' + esc(c.name) + '</b>' + note(c.note) + '</div>';
       const groups = {};
       for (const l of links) (groups[l.rel] = groups[l.rel] || []).push(l);
-      const list = '<div class="wv-list"><div class="wv-c">' + esc(c.name) + '</div>' + Object.keys(groups).map((r) => '<div><span class="wl r-' + esc(r) + '">' + esc(REL[r] || r) + '</span>' + groups[r].map((l) => esc(l.name) + (l.note ? '（' + esc(l.note) + '）' : '')).join('、') + '</div>').join('') + '</div>';
+      const sep = lang() === 'en' ? ', ' : '、';
+      const list = '<div class="wv-list"><div class="wv-c">' + esc(c.name) + '</div>' + Object.keys(groups).map((r) => '<div><span class="wl r-' + esc(r) + '">' + esc(relName(r)) + '</span>' + groups[r].map((l) => esc(l.name) + (l.note ? (lang() === 'en' ? ' (' + esc(l.note) + ')' : '（' + esc(l.note) + '）') : '')).join(sep) + '</div>').join('') + '</div>';
       return '<div class="wv"><div class="wv-graph">' + svg + labels + nodes + center + '</div>' + list + '</div>';
     },
     flow(v) {
@@ -764,8 +767,8 @@ small { display: block; font-size: 12.5px; color: var(--ink-3); line-height: 1.5
     },
     cause(v) {
       const chain = arr(v.chain).slice(0, 8);
-      return '<div class="ca">' + chain.map((c, i) => (i ? '<div class="ca-arrow">↓ 所以</div>' : '') + '<div class="ca-n">' + esc(c.text) + '</div>').join('') + '</div>' +
-        (v.flip ? '<div class="ca-flip"><span>反过来想</span>' + esc(String(v.flip).replace(/^反过来想[：:，,]?\s*/, '')) + '</div>' : '');
+      return '<div class="ca">' + chain.map((c, i) => (i ? '<div class="ca-arrow">' + esc(L('causeArrow')) + '</div>' : '') + '<div class="ca-n">' + esc(c.text) + '</div>').join('') + '</div>' +
+        (v.flip ? '<div class="ca-flip"><span>' + esc(L('causeFlip')) + '</span>' + esc(String(v.flip).replace(/^(?:反过来想|Counterfactual)[：:，,]?\s*/i, '')) + '</div>' : '');
     },
     analogy(v) {
       const pairs = arr(v.pairs).slice(0, 8);
@@ -788,7 +791,7 @@ small { display: block; font-size: 12.5px; color: var(--ink-3); line-height: 1.5
         const marks = arr(v.marks).filter((m) => Number.isInteger(m.line));
         const at = new Map(marks.map((m, i) => [m.line, i + 1]));
         return '<div class="in-code"><pre>' + lines.map((ln, i) => '<span class="in-l' + (at.has(i + 1) ? ' mk' : '') + '"><i>' + (i + 1) + '</i>' + esc(ln) + (at.has(i + 1) ? '<em>' + at.get(i + 1) + '</em>' : '') + '</span>').join('') + '</pre></div>' +
-          (marks.length ? '<ol class="in-notes">' + marks.map((m) => '<li>第 ' + m.line + ' 行：' + esc(m.note) + '</li>').join('') + '</ol>' : '');
+          (marks.length ? '<ol class="in-notes">' + marks.map((m) => '<li>' + esc(L('lineMark', { n: m.line })) + esc(m.note) + '</li>').join('') + '</ol>' : '');
       }
       return '<dl class="in-rows">' + arr(v.rows).slice(0, 12).map((r) => '<div><dt>' + esc(r.label) + '</dt><dd>' + esc(r.value) + '</dd></div>').join('') + '</dl>';
     },
@@ -804,7 +807,7 @@ small { display: block; font-size: 12.5px; color: var(--ink-3); line-height: 1.5
       const w = (x) => (max === min ? 100 : 6 + ((x - min) / (max - min)) * 94);
       const fmt = (x) => (Math.abs(x) >= 1e5 || (Math.abs(x) < 1e-3 && x !== 0) ? x.toExponential(1) : String(Math.round(x * 1000) / 1000));
       return '<div class="sc">' + items.map((it, i) => '<div class="sc-r"><span>' + esc(it.name) + '</span><span class="sc-bar"><i style="width:' + w(vals[i]).toFixed(1) + '%"></i></span><span class="sc-v">' + esc(it.label || fmt(it.value) + (v.unit ? ' ' + v.unit : '')) + '</span></div>').join('') + '</div>' +
-        (v.log ? '<p class="hint">对数刻度：每长一截是十倍。</p>' : '');
+        (v.log ? '<p class="hint">' + esc(L('logScaleHint')) + '</p>' : '');
     },
     // 一步步的图：「上一步」「下一步」翻，每一步上面一两句说明。两种：
     // 课程笔记里一步一张图（steps 里每步有 svg）；页面上 AI 的回答只画一张完整的图（v.svg），
@@ -843,9 +846,9 @@ small { display: block; font-size: 12.5px; color: var(--ink-3); line-height: 1.5
     try { inner = R(v); } catch (e) {
       if (live) return ''; // 还没写完的图，缺东西画不出来是正常的，等下一段
       console.warn('图没画出来', e);
-      inner = '<p class="hint">这张图没画出来。</p>';
+      inner = '<p class="hint">' + esc(L('diagramError')) + '</p>';
     }
-    return '<figure class="view-fig v-' + esc(v.kind) + '" aria-label="' + esc(v.alt || KINDS[v.kind]) + '">' + (v.title ? '<figcaption class="vt">' + esc(v.title) + '</figcaption>' : '') + inner + '</figure>';
+    return '<figure class="view-fig v-' + esc(v.kind) + '" aria-label="' + esc(v.alt || kindName(v.kind)) + '">' + (v.title ? '<figcaption class="vt">' + esc(v.title) + '</figcaption>' : '') + inner + '</figure>';
   }
   // 画进页面以后：每张图里的 id 加上前缀（几张图都叫 arrow 也不会串）；宽度不超过它画的宽度
   let idSeq = 0;
@@ -883,7 +886,7 @@ small { display: block; font-size: 12.5px; color: var(--ink-3); line-height: 1.5
     }
     if (b.t === 'saved') {
       const name = String(b.path).replace(/^\.?\/?files\//, '');
-      return '<button type="button" class="saved" data-file="' + esc(name) + '">已存到资料：' + esc(name) + (b.note ? '<small>' + esc(b.note) + '</small>' : '') + '</button>';
+      return '<button type="button" class="saved" data-file="' + esc(name) + '">' + esc(L('savedToFiles', { name })) + (b.note ? '<small>' + esc(b.note) + '</small>' : '') + '</button>';
     }
     return '';
   }
@@ -1026,28 +1029,40 @@ small { display: block; font-size: 12.5px; color: var(--ink-3); line-height: 1.5
   const headOf = (t) => (t ? S.qas.find((x) => x.thread === t && (x.anchor || x.retell)) || null : null);
   const colorOf = (t) => { const h = headOf(t); return h && TAGS.some(([k]) => k === h.color) ? h.color : ''; };
   const tagAttr = (t) => (colorOf(t) ? ' data-tag="' + colorOf(t) + '"' : '');
-  const cpickHTML = (t, cls) => '<button type="button" class="' + cls + '" data-cpick="' + esc(t) + '"' + tagAttr(t) + ' title="给这一页标颜色" aria-label="给这一页标颜色">' + (cls === 'cpick' ? '颜色' : '') + '</button>';
+  const cpickHTML = (t, cls) => '<button type="button" class="' + cls + '" data-cpick="' + esc(t) + '"' + tagAttr(t) + ' title="' + esc(L('cpopAria')) + '" aria-label="' + esc(L('cpopAria')) + '">' + (cls === 'cpick' ? esc(L('colorMark')) : '') + '</button>';
 
-  // ---------- 给 Claude 的材料 ----------
+  // ---------- 给 AI 的材料 ----------
   function qaGist(qa) {
-    const views = arr(qa.blocks).filter((b) => b.t === 'view').map((b) => (b.title ? '「' + b.title + '」' : KINDS[b.kind] || '') + (b.alt ? '：' + b.alt : ''));
+    const en = lang() === 'en';
+    const views = arr(qa.blocks).filter((b) => b.t === 'view').map((b) => (b.title ? (en ? '"' + b.title + '"' : '「' + b.title + '」') : kindName(b.kind)) + (b.alt ? (en ? ': ' : '：') + b.alt : ''));
+    if (en) return 'Q: ' + qa.q + '\nA: ' + answerText(qa).slice(0, 400) + (views.length ? '\nDiagrams: ' + views.join('; ') : '');
     return '问：' + qa.q + '\n答：' + answerText(qa).slice(0, 400) + (views.length ? '\n配的图：' + views.join('、') : '');
   }
   // 一页是怎么一路长出来的：每一步是在哪条回答里选中了哪一段
   const chainTo = (t) => pathTo(t).map((x) => {
+    const en = lang() === 'en';
     const an = anchorOf(x);
     const src = an && qaById(an.qa);
-    return an ? '他在「' + (src ? src.q : '') + '」的回答里选中了「' + an.text + '」来问。' + (src ? '\n那条回答是：' + answerText(src).slice(0, 500) : '') : '';
+    if (!an) return '';
+    if (en) return 'They selected "' + an.text + '" from the answer to "' + (src ? src.q : '') + '".' + (src ? '\nThat answer was: ' + answerText(src).slice(0, 500) : '');
+    return '他在「' + (src ? src.q : '') + '」的回答里选中了「' + an.text + '」来问。' + (src ? '\n那条回答是：' + answerText(src).slice(0, 500) : '');
   }).filter(Boolean);
   // 复述页：他要复述的那个回答（全文和图）、它是怎么来的、同一页里在它前面的问答。原来的回答他这时看不到
   function retellBrief(t) {
+    const en = lang() === 'en';
     const r = retellOf(t);
     const src = r && qaById(r.qa);
-    if (!src) return '【这是一页复述】他想复述的那个回答找不到了，照他说的来。';
-    const views = arr(src.blocks).filter((b) => b.t === 'view').map((b) => '图「' + (b.title || KINDS[b.kind] || '') + '」' + (b.alt ? '：' + b.alt : '') + ((b.kind === 'draw' || b.kind === 'steps') && str(b.svg) ? '\n' + b.svg : ''));
+    if (!src) return en ? '[Retell Page] The original answer being retold was not found; respond based on what the learner says.' : '【这是一页复述】他想复述的那个回答找不到了，照他说的来。';
+    const views = arr(src.blocks).filter((b) => b.t === 'view').map((b) => (en ? 'Diagram "' : '图「') + (b.title || kindName(b.kind)) + (en ? '"' : '」') + (b.alt ? (en ? ': ' : '：') + b.alt : '') + ((b.kind === 'draw' || b.kind === 'steps') && str(b.svg) ? '\n' + b.svg : ''));
     const sp = pageQAs(pageOf(src));
     const before = sp.slice(Math.max(0, sp.indexOf(src) - 4), sp.indexOf(src)).map(qaGist);
     const chain = chainTo(pageOf(src));
+    if (en) {
+      return '[Retell Page] The learner clicked Retell on the answer below to explain the mental model in their own words. The original answer is hidden from them right now. Follow the Retell Mode section of the Answer Format.\n\n' +
+        '[Original Answer Being Retold]\nQ: ' + src.q + '\nA: ' + answerText(src) + (views.length ? '\n' + views.join('\n') : '') +
+        (chain.length ? '\n\n[How This Answer Came About]\n' + chain.join('\nThen: ') : '') +
+        (before.length ? '\n\n[Earlier Q&As on the Same Page]\n' + before.join('\n\n') : '');
+    }
     return '【这是一页复述】他在下面这个回答上点了「复述」，到这一页用自己的话讲他理解的模型。他可能只讲这一个回答，也可能把一路的来路一起讲。原来的回答他这时看不到。照回答格式里「复述」那一节做。\n\n' +
       '【他要复述的回答】\n问：' + src.q + '\n答：' + answerText(src) + (views.length ? '\n' + views.join('\n') : '') +
       (chain.length ? '\n\n【这个回答是怎么来的】\n' + chain.join('\n接着，') : '') +
@@ -1496,7 +1511,7 @@ small { display: block; font-size: 12.5px; color: var(--ink-3); line-height: 1.5
   async function deleteNote(t) {
     disarmDelete();
     const ts = notePages(t);
-    if (S.pending && ts.includes(S.pending.t)) { toast('这条备注里还在回答，等它答完再删。'); return; }
+    if (S.pending && ts.includes(S.pending.t)) { toast(L('toastDeleteBusy')); return; }
     // 每条备注的第一个问答（带 anchor 的那个）最后删，深的先删：中途删不下去，备注还挂在原处，能再删一次
     const gone = S.qas.filter((q) => ts.includes(pageOf(q))).sort((a, b) => (a.anchor ? 1 : 0) - (b.anchor ? 1 : 0) || ts.indexOf(pageOf(b)) - ts.indexOf(pageOf(a)));
     // 正看着的就是这一页：先退回它出自的那一页（之前到过就退回那一步）
@@ -1552,7 +1567,7 @@ small { display: block; font-size: 12.5px; color: var(--ink-3); line-height: 1.5
   function remember(patch) { try { history.replaceState(Object.assign({}, here(), patch), ''); } catch { /* 本地文件打开时不记历史 */ } }
   let saveY = 0;
   $('stream-scroll').addEventListener('scroll', () => { clearTimeout(saveY); saveY = setTimeout(() => remember({ y: $('stream-scroll').scrollTop }), 300); }, { passive: true });
-  const pageName = (t) => { if (t === S.page) return '这一页刚才看的地方'; if (!t) return '开头那一页'; return '「' + short(pageLabel(t), 14) + '」那一页'; };
+  const pageName = (p) => { if (p === S.page) return L('backHereBefore'); if (!p) return L('backStartPage'); return lang() === 'en' ? '"' + short(pageLabel(p), 14) + '"' : '「' + short(pageLabel(p), 14) + '」那一页'; };
   // 浏览器历史里往回 n 步那一条还在不在：Chrome 一个标签页最多记 50 条，太早的会被丢掉，丢了的退不回去（2026-11-18）
   function canGo(n) {
     try { const nav = window.navigation; if (nav && nav.currentEntry) return nav.currentEntry.index - n >= 0; } catch { /* 没有就粗略看 */ }
@@ -1570,13 +1585,13 @@ small { display: block; font-size: 12.5px; color: var(--ink-3); line-height: 1.5
   // 「返回」去哪：开着地图先关地图；有上一步退回上一步；这是进项目的第一步，就回到进来之前看的那一页；
   // 那一页也没有（新开的标签页直接打开的），就往上走一层：备注页回到它出自的那一页，开头那一页回到这门课的页或首页。「返回」不会是灰的
   function backTarget() {
-    if (!$('mapview').hidden) return { map: true, title: '关上地图，回到刚才看的地方' };
+    if (!$('mapview').hidden) return { map: true, title: L('backCloseMap') };
     const st = here();
-    if (st.i > 0 && canGo(1)) return { step: true, title: '回到跳过来之前看的地方' + (st.from != null ? '：' + pageName(st.from) : '') };
+    if (st.i > 0 && canGo(1)) return { step: true, title: L('backPrevStep') + (st.from != null ? (lang() === 'en' ? ': ' : '：') + pageName(st.from) : '') };
     const prev = before();
-    if (prev && !(st.i > 0)) return { prev: true, title: prev.pathname === '/' ? '回到首页' : prev.pathname.startsWith('/_course/') ? '回到这门课的每一集' : '回到进来之前看的那一页' };
-    if (S.page) return { up: parentOf(S.page), title: '回到' + pageName(parentOf(S.page)) };
-    return { out: courseUrl() || '/', title: courseUrl() ? '回到这门课的每一集' : '回到首页' };
+    if (prev && !(st.i > 0)) return { prev: true, title: prev.pathname === '/' ? L('backHome') : prev.pathname.startsWith('/_course/') ? L('backCourse') : L('backBefore') };
+    if (S.page) return { up: parentOf(S.page), title: (lang() === 'en' ? 'Back to ' : '回到') + pageName(parentOf(S.page)) };
+    return { out: courseUrl() || '/', title: courseUrl() ? L('backCourse') : L('backHome') };
   }
   function goBack() {
     const g = backTarget();
@@ -1728,7 +1743,7 @@ small { display: block; font-size: 12.5px; color: var(--ink-3); line-height: 1.5
     const pop = $('cpop');
     const cur = colorOf(t);
     pop.innerHTML = TAGS.map(([k, name]) => '<button type="button" class="sw' + (k === cur ? ' on' : '') + '" data-tag="' + k + '" data-color="' + k + '" title="' + name + '" aria-label="' + name + '"></button>').join('') +
-      (cur ? '<button type="button" class="sw-none" data-color="">不标</button>' : '');
+      (cur ? '<button type="button" class="sw-none" data-color="">' + esc(L('clearColor')) + '</button>' : '');
     pop.hidden = false;
     S.cpopT = t;
     const r = btn.getBoundingClientRect();
@@ -1785,7 +1800,7 @@ small { display: block; font-size: 12.5px; color: var(--ink-3); line-height: 1.5
       : busy ? L('answering') + ' · ' + statusText()
       : '';
     $('ask-status').hidden = !$('ask-status').textContent;
-    $('ask-input').placeholder = retellOf(S.page) && !pageQAs(S.page).length ? L('retellPlaceholder') : L('askPlaceholder');
+    $('ask-input').placeholder = retellOf(S.page) && !pageQAs(S.page).length ? L('retellPlaceholder') : S.page ? L('askPagePlaceholder') : L('askPlaceholder');
   }
   function fit(el, max) {
     el.style.height = 'auto';
