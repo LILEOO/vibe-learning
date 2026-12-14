@@ -5,7 +5,7 @@
 | 文件 | 谁写 | 内容 |
 |---|---|---|
 | `profile.json` | 学习者（可选） | `{"learner": "学习者是谁、喜欢怎么学"}`，新开的项目都带上这段；没有就用默认的 |
-| `settings.json` | 页面 / 学习者（可选） | `{"readAnywhere": true, "lang": "zh"\|"en", "backend": "claude"\|"agy", "model": "...", "effort": "low"\|"medium"\|"high"\|"xhigh"\|"max"\|null, "backendPrefs": {...}}`：控制文件读取范围、界面与回答语言、当前使用的 Agent / 模型 / 思考强度。未写时按默认兼容规则自动决定 |
+| `settings.json` | 页面 / 学习者（可选） | `{"readAnywhere": true, "lang": "zh"\|"en", "backend": "claude"\|"agy", "model": "...", "effort": "low"\|"medium"\|"high"\|"xhigh"\|"max"\|null, "backendPrefs": {...}, "recentFolders": ["/绝对路径", ...]}`：控制文件读取范围、界面与回答语言、当前使用的 Agent / 模型 / 思考强度；`recentFolders` 记最近关联或选择的本地文件夹，最多 8 个，新的在前。未写时按默认兼容规则自动决定 |
 | `server.log` | 服务 | 日志 |
 | `<slug>/topic.json` | 首页开项目时服务写，后台开题再补全 | 项目名、学习者、资料在哪、底稿、起步问题 |
 | `<slug>/data/qa/<id>.json` | 页面写 | 一次问答 |

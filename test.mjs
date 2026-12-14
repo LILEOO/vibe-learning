@@ -181,12 +181,108 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { mergeTopicSources, normalizeLocalFolder } from './serve.mjs';
 
 const REPO_DIR = path.dirname(fileURLToPath(import.meta.url));
 
-async function startTempServer() {
+test('normalizeLocalFolder validates directories, expands home, and reports path errors', () => {
+  const base = fs.mkdtempSync(path.join(os.tmpdir(), 'vl-normalize-'));
+  const dir = path.join(base, 'folder');
+  const file = path.join(base, 'file.txt');
+  fs.mkdirSync(dir);
+  fs.writeFileSync(file, 'x');
+  const oldHome = process.env.HOME;
+  try {
+    assert.deepEqual(normalizeLocalFolder(`  ${dir}/  `), { path: dir });
+
+    process.env.HOME = base;
+    assert.deepEqual(normalizeLocalFolder('~/folder'), { path: dir });
+
+    assert.deepEqual(normalizeLocalFolder('relative/folder'), { error: 'invalid_path' });
+    assert.deepEqual(normalizeLocalFolder(path.join(base, 'missing')), { error: 'not_found' });
+    assert.deepEqual(normalizeLocalFolder(file), { error: 'not_directory' });
+  } finally {
+    if (oldHome === undefined) delete process.env.HOME;
+    else process.env.HOME = oldHome;
+    fs.rmSync(base, { recursive: true, force: true });
+  }
+});
+
+test('mergeTopicSources keeps user folders before AI folders and preserves URLs without duplicates', () => {
+  const merged = mergeTopicSources(
+    [
+      { path: '/tmp/vl-user-a', note: 'mine' },
+      { path: '/tmp/vl-user-a/', note: 'duplicate' },
+      { url: 'https://user.example/docs', note: 'user docs' },
+      { url: 'https://user.example/docs', note: 'duplicate docs' },
+    ],
+    [
+      { path: '/tmp/vl-ai-a', note: 'from AI' },
+      { path: '/tmp/vl-user-a', note: 'duplicate folder' },
+      { url: 'https://ai.example/docs', note: 'AI docs' },
+      { url: 'https://user.example/docs', note: 'duplicate docs' },
+    ],
+  );
+
+  assert.deepEqual(merged, [
+    { path: '/tmp/vl-user-a', note: 'mine' },
+    { url: 'https://user.example/docs', note: 'user docs' },
+    { path: '/tmp/vl-ai-a', note: 'from AI' },
+    { url: 'https://ai.example/docs', note: 'AI docs' },
+  ]);
+});
+
+test('mergeTopicSources caps local folders and URLs at eight without dropping user folders', () => {
+  const existing = Array.from({ length: 7 }, (_, index) => ({
+    path: `/tmp/vl-existing-${index}`,
+    note: `existing ${index}`,
+  }));
+  existing.push(
+    { url: 'https://existing.example/1', note: 'one' },
+    { url: 'https://existing.example/2', note: 'two' },
+    { url: 'https://existing.example/3', note: 'three' },
+  );
+  const ai = Array.from({ length: 3 }, (_, index) => ({
+    path: `/tmp/vl-new-${index}`,
+    note: `new ${index}`,
+  }));
+  ai.push(...Array.from({ length: 6 }, (_, index) => ({
+    url: `https://new.example/${index}`,
+    note: `new url ${index}`,
+  })));
+
+  const merged = mergeTopicSources(existing, ai);
+  const folders = merged.filter((source) => source.path);
+  const urls = merged.filter((source) => source.url);
+  assert.deepEqual(folders, [
+    ...existing.slice(0, 7),
+    { path: '/tmp/vl-new-0', note: 'new 0' },
+  ]);
+  assert.deepEqual(urls, [
+    ...existing.slice(7),
+    ...ai.slice(3, 8),
+  ]);
+});
+
+async function startTempServer({ topicSources = [], claudeResponse = '{"title":"AI title","sources":[]}' } = {}) {
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'vl-test-'));
   fs.writeFileSync(path.join(home, 'settings.json'), JSON.stringify({ readAnywhere: true }, null, 2) + '\n');
+  const binDir = path.join(home, '.test-bin');
+  fs.mkdirSync(binDir);
+  const claudeLine = JSON.stringify({ type: 'result', subtype: 'success', result: claudeResponse }) + '\n';
+  fs.writeFileSync(path.join(binDir, 'claude'), `#!/usr/bin/env node
+process.stdin.resume();
+process.stdin.on('end', () => process.stdout.write(${JSON.stringify(claudeLine)}));
+`, { mode: 0o755 });
+  const agyResult = JSON.stringify({ event: 'result', result: { status: 'SUCCESS', response: claudeResponse } }) + '\n';
+  fs.writeFileSync(path.join(binDir, 'agy'), `#!/usr/bin/env node
+if (process.argv[2] === 'models') {
+  process.stdout.write('gemini-4-neon-high\\tGemini 4 Neon (High)\\n');
+} else {
+  process.stdin.resume();
+  process.stdin.on('end', () => process.stdout.write(${JSON.stringify(agyResult)}));
+}
+`, { mode: 0o755 });
   const topicDir = path.join(home, 'demo');
   fs.mkdirSync(path.join(topicDir, 'data', 'qa'), { recursive: true });
   fs.writeFileSync(path.join(topicDir, 'topic.json'), JSON.stringify({
@@ -195,7 +291,7 @@ async function startTempServer() {
     title: 'Demo Topic',
     scope: 'Test scope',
     learner: 'Beginner',
-    sources: [],
+    sources: topicSources,
     brief: 'Demo brief',
     starters: ['What is this?'],
     createdAt: '2026-12-14T00:00:00.000Z',
@@ -204,19 +300,32 @@ async function startTempServer() {
   const port = 4300 + Math.floor(Math.random() * 500);
   const base = `http://127.0.0.1:${port}`;
   const child = spawn(process.execPath, [path.join(REPO_DIR, 'serve.mjs'), 'run'], {
-    env: { ...process.env, VIBE_LEARNING_HOME: home, VIBE_LEARNING_PORT: String(port) },
+    env: {
+      ...process.env,
+      PATH: binDir + path.delimiter + (process.env.PATH ?? ''),
+      VIBE_LEARNING_HOME: home,
+      VIBE_LEARNING_PORT: String(port),
+    },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
+  let stderr = '';
+  let exited = false;
+  child.stderr.on('data', (chunk) => { stderr = (stderr + chunk).slice(-4000); });
+  child.once('exit', () => { exited = true; });
 
   let ready = false;
-  for (let i = 0; i < 60; i++) {
+  for (let i = 0; i < 60 && !exited; i++) {
     try {
       const r = await fetch(base + '/__vl', { signal: AbortSignal.timeout(300) });
       if (r.ok) { ready = true; break; }
     } catch { /* wait */ }
     await new Promise((r) => setTimeout(r, 100));
   }
-  assert.ok(ready, 'temp serve.mjs failed to start');
+  if (!ready) {
+    child.kill('SIGTERM');
+    fs.rmSync(home, { recursive: true, force: true });
+    assert.fail(`temp serve.mjs failed to start${stderr.trim() ? ': ' + stderr.trim() : ''}`);
+  }
 
   return {
     home,
@@ -228,6 +337,258 @@ async function startTempServer() {
     },
   };
 }
+
+test('POST /api/new saves validated folders and recentFolders without losing config', async () => {
+  const srv = await startTempServer();
+  const folderA = path.join(srv.home, 'folder-a');
+  const folderB = path.join(srv.home, 'folder-b');
+  fs.mkdirSync(folderA);
+  fs.mkdirSync(folderB);
+  try {
+    const created = await fetch(srv.base + '/api/new', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Origin: srv.base },
+      body: JSON.stringify({
+        q: 'Learn these folders',
+        folders: [folderA, folderB, folderA + '/'],
+      }),
+    });
+    assert.equal(created.status, 200);
+    const { slug } = await created.json();
+    assert.match(slug, /^[a-z0-9-]+$/);
+
+    const topic = JSON.parse(fs.readFileSync(path.join(srv.home, slug, 'topic.json'), 'utf8'));
+    assert.deepEqual(topic.sources, [
+      { path: folderA, note: '' },
+      { path: folderB, note: '' },
+    ]);
+
+    const saved = JSON.parse(fs.readFileSync(path.join(srv.home, 'settings.json'), 'utf8'));
+    assert.equal(saved.readAnywhere, true);
+    assert.deepEqual(saved.recentFolders, [folderA, folderB]);
+
+    const config = await (await fetch(srv.base + '/api/config')).json();
+    assert.deepEqual(config.recentFolders, [folderA, folderB]);
+
+    const home = await (await fetch(srv.base + '/api/home')).json();
+    assert.deepEqual(home.config.recentFolders, [folderA, folderB]);
+
+    const updated = await fetch(srv.base + '/api/config', {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json', Origin: srv.base },
+      body: JSON.stringify({ lang: 'en' }),
+    });
+    assert.equal(updated.status, 200);
+    assert.deepEqual((await updated.json()).recentFolders, [folderA, folderB]);
+
+    const afterUpdate = JSON.parse(fs.readFileSync(path.join(srv.home, 'settings.json'), 'utf8'));
+    assert.equal(afterUpdate.readAnywhere, true);
+    assert.deepEqual(afterUpdate.recentFolders, [folderA, folderB]);
+  } finally {
+    srv.stop();
+  }
+});
+
+test('POST /api/new rejects invalid folders before creating a topic', async () => {
+  const srv = await startTempServer();
+  const missing = path.join(srv.home, 'missing-folder');
+  const file = path.join(srv.home, 'not-a-folder.txt');
+  fs.writeFileSync(file, 'x');
+  try {
+    const before = fs.readdirSync(srv.home).sort();
+    for (const [folder, error] of [
+      ['relative/folder', 'invalid_path'],
+      [missing, 'not_found'],
+      [file, 'not_directory'],
+    ]) {
+      const response = await fetch(srv.base + '/api/new', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Origin: srv.base },
+        body: JSON.stringify({ q: 'Should not create a topic', folders: [folder] }),
+      });
+      assert.equal(response.status, 400);
+      assert.deepEqual(await response.json(), { error });
+      assert.deepEqual(fs.readdirSync(srv.home).sort(), before);
+    }
+  } finally {
+    srv.stop();
+  }
+});
+
+test('POST /api/new rejects more than eight unique folders before creating a topic', async () => {
+  const srv = await startTempServer();
+  const folders = Array.from({ length: 9 }, (_, index) => path.join(srv.home, `folder-${index}`));
+  for (const folder of folders) fs.mkdirSync(folder);
+  try {
+    const before = fs.readdirSync(srv.home).sort();
+    const response = await fetch(srv.base + '/api/new', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Origin: srv.base },
+      body: JSON.stringify({ q: 'Too many folders', folders }),
+    });
+    assert.equal(response.status, 400);
+    assert.deepEqual(await response.json(), { error: 'too_many' });
+    assert.deepEqual(fs.readdirSync(srv.home).sort(), before);
+  } finally {
+    srv.stop();
+  }
+});
+
+test('prepareTopic merges AI sources after the user folders copied into topic.json', async () => {
+  const aiResponse = JSON.stringify({
+    title: 'Merged topic',
+    sources: [
+      { path: '/tmp/vl-ai-source', note: 'AI folder' },
+      { url: 'https://ai.example/docs', note: 'AI docs' },
+    ],
+  });
+  const srv = await startTempServer({ claudeResponse: aiResponse });
+  const userFolder = path.join(srv.home, 'user-folder');
+  fs.mkdirSync(userFolder);
+  try {
+    const response = await fetch(srv.base + '/api/new', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Origin: srv.base },
+      body: JSON.stringify({ q: 'Merge my folder', folders: [userFolder] }),
+    });
+    assert.equal(response.status, 200);
+    const { slug } = await response.json();
+    const topicFile = path.join(srv.home, slug, 'topic.json');
+
+    let topic;
+    for (let i = 0; i < 100; i++) {
+      topic = JSON.parse(fs.readFileSync(topicFile, 'utf8'));
+      if (!topic.preparing) break;
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    }
+    assert.equal(topic.preparing, undefined);
+    assert.deepEqual(topic.sources, [
+      { path: userFolder, note: '' },
+      { path: '/tmp/vl-ai-source', note: 'AI folder' },
+      { url: 'https://ai.example/docs', note: 'AI docs' },
+    ]);
+  } finally {
+    srv.stop();
+  }
+});
+
+test('POST /demo/api/sources adds folders, deduplicates, preserves URLs, enforces the cap, and records recent folders', async () => {
+  const urlSource = { url: 'https://example.com/docs', note: 'keep this' };
+  const srv = await startTempServer({ topicSources: [urlSource] });
+  const folders = Array.from({ length: 9 }, (_, index) => path.join(srv.home, `source-${index}`));
+  for (const folder of folders) fs.mkdirSync(folder);
+  const add = (folder, note) => fetch(srv.base + '/demo/api/sources', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Origin: srv.base },
+    body: JSON.stringify({ path: folder, note }),
+  });
+  try {
+    let response = await add(folders[0], 'first');
+    assert.equal(response.status, 200);
+    let body = await response.json();
+    assert.deepEqual(body.sources.find((source) => source.url), urlSource);
+    assert.deepEqual(body.sources.find((source) => source.path === folders[0]), {
+      path: folders[0],
+      note: 'first',
+    });
+
+    response = await add(folders[0] + '/', 'updated');
+    assert.equal(response.status, 200);
+    body = await response.json();
+    const zeroFolders = body.sources.filter((source) => source.path === folders[0]);
+    assert.equal(zeroFolders.length, 1);
+    assert.equal(zeroFolders[0].note, 'updated');
+    assert.deepEqual(body.sources.find((source) => source.url), urlSource);
+
+    for (let index = 1; index < 8; index++) {
+      response = await add(folders[index], `folder ${index}`);
+      assert.equal(response.status, 200);
+    }
+
+    response = await add(folders[8], 'too many');
+    assert.equal(response.status, 400);
+    assert.deepEqual(await response.json(), { error: 'too_many' });
+
+    const topic = JSON.parse(fs.readFileSync(path.join(srv.home, 'demo', 'topic.json'), 'utf8'));
+    assert.equal(topic.sources.filter((source) => source.path).length, 8);
+    assert.equal(topic.sources.some((source) => source.path === folders[8]), false);
+    assert.deepEqual(topic.sources.find((source) => source.url), urlSource);
+
+    const expectedRecent = folders.slice(0, 8).reverse();
+    const config = await (await fetch(srv.base + '/api/config')).json();
+    assert.deepEqual(config.recentFolders, expectedRecent);
+    const saved = JSON.parse(fs.readFileSync(path.join(srv.home, 'settings.json'), 'utf8'));
+    assert.equal(saved.readAnywhere, true);
+    assert.deepEqual(saved.recentFolders, expectedRecent);
+  } finally {
+    srv.stop();
+  }
+});
+
+test('DELETE /demo/api/sources removes a missing folder while preserving URLs and other folders', async () => {
+  const folderA = path.join(os.tmpdir(), `vl-delete-a-${process.pid}-${Date.now()}`);
+  const folderB = path.join(os.tmpdir(), `vl-delete-b-${process.pid}-${Date.now()}`);
+  fs.mkdirSync(folderA);
+  fs.mkdirSync(folderB);
+  const urlSource = { url: 'https://example.com/keep', note: 'still here' };
+  const srv = await startTempServer({
+    topicSources: [
+      urlSource,
+      { path: folderA, note: 'to delete' },
+      { path: folderB, note: 'keep folder' },
+    ],
+  });
+  try {
+    fs.rmSync(folderA, { recursive: true });
+    const target = new URL(srv.base + '/demo/api/sources');
+    target.searchParams.set('path', folderA);
+    const response = await fetch(target, {
+      method: 'DELETE',
+      headers: { Origin: srv.base },
+    });
+    assert.equal(response.status, 200);
+    const body = await response.json();
+    assert.deepEqual(body.sources, [
+      urlSource,
+      { path: folderB, note: 'keep folder' },
+    ]);
+
+    const topic = JSON.parse(fs.readFileSync(path.join(srv.home, 'demo', 'topic.json'), 'utf8'));
+    assert.deepEqual(topic.sources, body.sources);
+  } finally {
+    srv.stop();
+    fs.rmSync(folderB, { recursive: true, force: true });
+  }
+});
+
+test('POST /api/pick-folder enforces origin and content-type and parses JSON before opening a picker', async () => {
+  const srv = await startTempServer();
+  try {
+    const badOrigin = await fetch(srv.base + '/api/pick-folder', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Origin: 'http://evil.example' },
+      body: '{}',
+    });
+    assert.equal(badOrigin.status, 403);
+
+    const badType = await fetch(srv.base + '/api/pick-folder', {
+      method: 'POST',
+      headers: { 'Content-Type': 'text/plain', Origin: srv.base },
+      body: '{}',
+    });
+    assert.equal(badType.status, 415);
+
+    const badJson = await fetch(srv.base + '/api/pick-folder', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Origin: srv.base },
+      body: '{',
+    });
+    assert.equal(badJson.status, 400);
+    assert.deepEqual(await badJson.json(), { error: 'json' });
+  } finally {
+    srv.stop();
+  }
+});
 
 test('HTTP /api/config gets, updates, persists backendPrefs, preserves readAnywhere, and enforces origin/content-type', async () => {
   const srv = await startTempServer();
