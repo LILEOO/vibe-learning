@@ -219,6 +219,8 @@ test('mergeTopicSources keeps user folders before AI folders and preserves URLs 
     [
       { path: '/tmp/vl-ai-a', note: 'from AI' },
       { path: '/tmp/vl-user-a', note: 'duplicate folder' },
+      { path: '/tmp/vl-user-a/architecture.md', note: 'child file inside user folder' },
+      { path: '/tmp/vl-user-a/nested', note: 'child dir inside user folder' },
       { url: 'https://ai.example/docs', note: 'AI docs' },
       { url: 'https://user.example/docs', note: 'duplicate docs' },
     ],

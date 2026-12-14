@@ -483,7 +483,9 @@ async function prepareTopic(dir, q, lang = currentLang()) {
         const rawPath = s(x?.path, 500);
         if (rawPath) {
           const normalized = normalizePathForDelete(rawPath);
-          return normalized ? { path: normalized, note } : null;
+          if (!normalized) return null;
+          try { if (!fs.statSync(normalized).isDirectory()) return null; } catch { /* 未存在的虚拟路径留给后续去重 */ }
+          return { path: normalized, note };
         }
         const url = s(x?.url, 500);
         return url ? { url, note } : null;
@@ -525,13 +527,14 @@ export function mergeTopicSources(existingSources, aiSources) {
   const paths = new Set();
   const urls = new Set();
 
-  const appendPaths = (list) => {
+  const appendPaths = (list, skipSubpaths) => {
     for (const source of Array.isArray(list) ? list : []) {
       if (!source || typeof source !== 'object') continue;
       const rawPath = typeof source.path === 'string' ? source.path.trim() : '';
       if (!rawPath || paths.size >= MAX_LOCAL_SOURCES) continue;
       const normalized = path.resolve(rawPath);
       if (paths.has(normalized)) continue;
+      if (skipSubpaths && [...paths].some((p) => p === '/' || normalized.startsWith(p + path.sep))) continue;
       paths.add(normalized);
       out.push({ ...source, path: normalized });
     }
@@ -548,9 +551,9 @@ export function mergeTopicSources(existingSources, aiSources) {
     }
   };
 
-  appendPaths(existingSources);
+  appendPaths(existingSources, false);
   appendUrls(existingSources, false);
-  appendPaths(aiSources);
+  appendPaths(aiSources, true);
   appendUrls(aiSources, true);
   return out;
 }
