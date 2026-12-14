@@ -704,6 +704,35 @@ const runner = `<script>
       pageScroll('切到英文以后');
       langBtn.click();
       if (document.documentElement.lang !== 'zh-CN' || document.getElementById('btn-map').textContent !== '地图') out.push({ where: '中英文切换', kind: '切回中文失败', detail: document.documentElement.lang });
+      // 关联本地文件夹管理器：顶栏可见按钮，点开浮层不出视口、不导致整页滚动；可添加/移除本地路径并同步顶栏胶囊，切英文文案更新，Escape 关闭
+      const fbtn = document.getElementById('btn-folders');
+      const fpop = document.getElementById('fpop');
+      if (!fbtn || !fpop) { out.push({ where: '关联文件夹', kind: '顶栏缺少关联文件夹按钮或浮层', detail: '' }); return; }
+      fbtn.click();
+      if (fpop.hidden) { out.push({ where: '关联文件夹', kind: '点文件夹按钮没弹出浮层', detail: '' }); return; }
+      const fpr = fpop.getBoundingClientRect();
+      if (fpr.left < 0 || fpr.right > innerWidth + 1 || fpr.bottom > innerHeight + 1) out.push({ where: '关联文件夹', kind: '文件夹浮层超出了窗口范围', detail: Math.round(fpr.left) + ',' + Math.round(fpr.right) + ',' + Math.round(fpr.bottom) });
+      pageScroll('打开文件夹浮层');
+      const fin = document.getElementById('fpop-input');
+      const fadd = document.getElementById('fpop-add-btn');
+      if (!fin || !fadd) { out.push({ where: '关联文件夹', kind: '浮层缺少路径输入框或添加按钮', detail: '' }); return; }
+      fin.value = '/tmp/vl-demo-proj';
+      fadd.click();
+      if (!fbtn.classList.contains('has') || document.getElementById('folders-text').textContent !== 'vl-demo-proj') out.push({ where: '关联文件夹', kind: '添加 1 个文件夹后顶栏未显示目录名', detail: fbtn.textContent });
+      document.getElementById('fpop-input').value = '/tmp/vl-second-proj';
+      document.getElementById('fpop-add-btn').click();
+      if (document.getElementById('folders-text').textContent !== '2') out.push({ where: '关联文件夹', kind: '添加 2 个文件夹后顶栏未显示数量', detail: fbtn.textContent });
+      const rm2 = fpop.querySelector('[data-rm-folder="/tmp/vl-second-proj"]');
+      if (rm2) rm2.click();
+      if (document.getElementById('folders-text').textContent !== 'vl-demo-proj') out.push({ where: '关联文件夹', kind: '移除第 2 个文件夹后顶栏未恢复目录名', detail: fbtn.textContent });
+      const rm1 = fpop.querySelector('[data-rm-folder="/tmp/vl-demo-proj"]');
+      if (rm1) rm1.click();
+      if (fbtn.classList.contains('has') || !document.getElementById('folders-text').hidden) out.push({ where: '关联文件夹', kind: '清空文件夹后顶栏未还原为纯图标', detail: fbtn.textContent });
+      langBtn.click();
+      if (!fpop.textContent.includes('Attached folders')) out.push({ where: '关联文件夹', kind: '切英文后文件夹浮层文案未更新', detail: fpop.textContent.slice(0, 60) });
+      langBtn.click();
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+      if (!fpop.hidden) out.push({ where: '关联文件夹', kind: '按 Escape 没关掉文件夹浮层', detail: '' });
     },
   ];
   let i = 0;

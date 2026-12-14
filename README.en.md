@@ -19,6 +19,7 @@ Runs locally on your Mac using your own **Claude Code** or **Antigravity CLI (`a
 - **Track your learning path**: An outline on the left, a visual map at the top, and 18 subtle page colors for marking key notes.
 - **Retell to test understanding**: Explain a concept in your own words; AI draws *your* mental model, compares it against the accurate one, highlights mistakes/gaps, and lets you bookmark the corrected model to **Mental Models** on the home page.
 - **Multi-agent, live model & thinking effort switcher**: Works with both **Claude Code (`claude`)** and **Antigravity CLI (`agy`)**. See the active model and thinking effort right in the top bar and switch Agent, Model, or Thinking Effort (`Low` / `Medium` / `High` / `XHigh` / `Max`, dynamically matched to what each model supports) anytime—taking effect on the next question without restarting.
+- **Per-topic local folder attachment (read-only)**: Click **Add folder** in the home composer or the folder button in the learning page top bar to pick local directories via macOS Finder, paste a path, or reuse recent folders (up to 8 per topic). AI gets read-only access to the attached folders without enabling global `readAnywhere`.
 - **Chinese / English switching**: One-click `EN` / `中文` toggle switches both the UI and future AI answers/diagrams/topic prep between English and Chinese while keeping past notes intact.
 - **100% local**: All learning history stays in `~/.vibe-learning/` on your machine.
 
@@ -48,6 +49,7 @@ The installer checks for `claude` or `agy`, places the app in `~/.claude/skills/
 - **Retell**: Hover an answer card and click the retell icon in the top-right corner.
 - **Switch Agent / Model / Thinking Effort**: Click the model pill in the top bar (e.g., `Gemini 4 Neon · High ▾` or `Claude Opus · High ▾`). Antigravity models are discovered dynamically via `agy models`.
 - **Switch Language**: Click `EN` / `中文` in the top bar.
+- **Attach Local Folders**: Click **Add folder** in the home composer or the folder pill in the learning page top bar to attach up to 8 read-only local folders to the current topic (via Finder picker, path input, or recent folders).
 
 ## Configuration & Privacy
 

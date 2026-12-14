@@ -50,20 +50,31 @@ html, body { margin: 0; min-height: 100%; }
 *, *::before, *::after { box-sizing: border-box; }
 [hidden] { display: none !important; }
 body { background: var(--paper); color: var(--ink); font: 15px/1.6 var(--f-body); -webkit-font-smoothing: antialiased; }
-button, textarea { font: inherit; color: inherit; }
+button, textarea, input { font: inherit; color: inherit; }
 /* 窗口比 1440 宽时整页等比放大，最多 1.3 倍，和学习页一样。放大的区域里 vh 也会放大，除回去 */
 .home { --z: clamp(1, 100vw / 1440px, 1.3); zoom: var(--z); max-width: 820px; margin: 0 auto; padding: calc(14vh / var(--z)) 24px 80px; }
 .home.has-list { padding-top: calc(9vh / var(--z)); }
 h1 { margin: 0 0 22px; text-align: center; font: 600 30px/1.3 var(--f-display); letter-spacing: .02em; }
-/* 输入框：和学习页底下的一样，一个圆角的整体，右下角一个圆按钮 */
-.ask-row { display: flex; gap: 8px; align-items: flex-end; border: 1px solid var(--rule); border-radius: 18px; background: var(--sheet); padding: 8px 8px 8px 18px; box-shadow: var(--shadow); transition: border-color .15s, box-shadow .15s; }
+/* 输入框：圆角整体，上方写问题，左下关联本地文件夹与已选标签，右下发送圆按钮 */
+.ask-row { display: flex; flex-direction: column; gap: 8px; border: 1px solid var(--rule); border-radius: 18px; background: var(--sheet); padding: 12px 12px 10px 18px; box-shadow: var(--shadow); transition: border-color .15s, box-shadow .15s; }
 .ask-row:focus-within { border-color: color-mix(in srgb, var(--accent) 55%, var(--rule)); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 12%, transparent), var(--shadow); }
-#q { flex: 1; min-width: 0; resize: none; border: 0; background: none; padding: 8px 0; line-height: 1.55; font-size: 17px; max-height: 200px; }
+#q { width: 100%; min-width: 0; resize: none; border: 0; background: none; padding: 4px 6px 2px 0; line-height: 1.55; font-size: 17px; max-height: 200px; }
 #q:focus { outline: none; }
+.ask-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 38px; }
+.ask-tools { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; flex: 1; min-width: 0; }
+.fpill { display: inline-flex; align-items: center; gap: 5px; border: 1px solid var(--rule); border-radius: 999px; background: var(--paper); color: var(--ink-2); padding: 4px 10px; font-size: 12.5px; line-height: 1.4; cursor: pointer; white-space: nowrap; transition: border-color .15s, color .15s, background .15s; }
+.fpill:hover, .fpill[aria-expanded="true"] { border-color: color-mix(in srgb, var(--accent) 45%, var(--rule)); color: var(--ink); background: var(--sheet); }
+.fpill svg { flex: none; opacity: .78; }
+.fchips { display: contents; }
+.fchip { display: inline-flex; align-items: center; gap: 5px; max-width: 220px; border: 1px solid color-mix(in srgb, var(--accent) 30%, var(--rule)); border-radius: 999px; background: var(--accent-soft); color: var(--ink); padding: 3px 6px 3px 9px; font-size: 12.5px; line-height: 1.4; }
+.fchip-ico { flex: none; color: var(--accent); opacity: .9; }
+.fchip-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fchip-x { flex: none; display: grid; place-items: center; width: 18px; height: 18px; border: 0; border-radius: 50%; background: none; color: var(--ink-2); padding: 0; cursor: pointer; font-size: 14px; line-height: 1; }
+.fchip-x:hover { background: color-mix(in srgb, var(--ink) 10%, transparent); color: var(--ink); }
 .send { flex: none; display: grid; place-items: center; width: 38px; height: 38px; border: 0; border-radius: 50%; padding: 0; background: var(--accent); color: var(--accent-ink); cursor: pointer; transition: background .15s, transform .1s; }
 .send:hover { background: color-mix(in srgb, var(--accent) 85%, var(--ink)); }
 .send:active { transform: scale(.94); }
-#q:placeholder-shown ~ .send, .send:disabled { background: color-mix(in srgb, var(--ink-3) 28%, var(--paper)); color: var(--sheet); cursor: default; transform: none; }
+#q:placeholder-shown ~ .ask-foot .send, .send:disabled { background: color-mix(in srgb, var(--ink-3) 28%, var(--paper)); color: var(--sheet); cursor: default; transform: none; }
 .status { margin: 10px 4px 0; color: var(--ink-3); font-size: 13px; }
 /* 学过的项目：一张一张的卡片，最近问过的在前 */
 .list-h { margin: 52px 4px 12px; color: var(--ink-3); font-size: 13px; font-weight: 500; }
@@ -128,6 +139,26 @@ h1 { margin: 0 0 22px; text-align: center; font: 600 30px/1.3 var(--f-display); 
 .mpop-seg button:disabled { opacity: .42; cursor: not-allowed; }
 .mpop-select { width: 100%; border: 1px solid var(--rule); border-radius: 8px; background: var(--paper); color: var(--ink); padding: 6px 8px; font: inherit; font-size: 13px; cursor: pointer; }
 .mpop-select:focus { outline: none; border-color: var(--accent); }
+/* 关联本地文件夹浮层 */
+.fpop { position: fixed; z-index: 65; width: min(360px, calc(100vw - 24px)); max-height: calc(100vh - 24px); overflow-y: auto; padding: 12px; border: 1px solid var(--rule); border-radius: 12px; background: var(--sheet); box-shadow: var(--shadow), 0 12px 32px rgba(22, 32, 43, .14); display: flex; flex-direction: column; gap: 10px; font-size: 13px; color: var(--ink); }
+.fpop-pick { width: 100%; display: inline-flex; align-items: center; justify-content: center; gap: 7px; border: 1px solid color-mix(in srgb, var(--accent) 42%, var(--rule)); border-radius: 8px; background: var(--accent-soft); color: var(--accent); padding: 7px 10px; font-size: 13px; font-weight: 500; cursor: pointer; transition: background .12s, border-color .12s; }
+.fpop-pick:hover:not(:disabled) { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 16%, var(--sheet)); }
+.fpop-pick:disabled { opacity: .55; cursor: wait; }
+.fpop-add { display: flex; gap: 6px; }
+.fpop-in { flex: 1; min-width: 0; border: 1px solid var(--rule); border-radius: 8px; background: var(--paper); color: var(--ink); padding: 6px 9px; font: 12px/1.4 var(--f-mono); }
+.fpop-in:focus { outline: none; border-color: var(--accent); background: var(--sheet); }
+.fpop-btn { flex: none; border: 1px solid var(--rule); border-radius: 8px; background: var(--paper); color: var(--ink); padding: 6px 11px; font-size: 12.5px; font-weight: 500; cursor: pointer; }
+.fpop-btn:hover { border-color: var(--ink-3); background: var(--sheet); }
+.fpop-err { margin: -2px 0 0; color: var(--r-contrast); font-size: 12px; line-height: 1.45; }
+.fpop-list { display: flex; flex-direction: column; gap: 3px; }
+.fpop-item { display: flex; align-items: center; gap: 8px; width: 100%; border: 0; border-radius: 8px; background: none; padding: 6px 8px; text-align: left; cursor: pointer; color: inherit; transition: background .1s; }
+.fpop-item:hover { background: var(--paper); }
+.fpop-item.on { background: color-mix(in srgb, var(--accent) 10%, var(--sheet)); }
+.fpop-meta { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.fpop-name { font-size: 12.5px; font-weight: 600; color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fpop-path { font: 11px/1.35 var(--f-mono); color: var(--ink-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fpop-mark { flex: none; font-size: 12px; font-weight: 600; color: var(--accent); width: 16px; text-align: center; }
+.fpop-hint { margin: 0; font-size: 11.5px; line-height: 1.45; color: var(--ink-3); }
 </style>
 
 <main class="home" id="home">
@@ -140,7 +171,13 @@ h1 { margin: 0 0 22px; text-align: center; font: 600 30px/1.3 var(--f-display); 
   <form class="ask-row" id="new">
     <label for="q" id="q-label" hidden>想学什么</label>
     <textarea id="q" rows="1" placeholder="想学什么？" autofocus></textarea>
-    <button type="submit" class="send" id="go" title="开始（Enter）" aria-label="开始"><svg viewBox="0 0 24 24" width="19" height="19" aria-hidden="true"><path d="M12 19V5M5.5 11.5 12 5l6.5 6.5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+    <div class="ask-foot">
+      <div class="ask-tools">
+        <button type="button" class="fpill" id="btn-folders" aria-haspopup="dialog" aria-expanded="false"><svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4.6l2 2H19a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7Z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg><span id="btn-folders-text">关联文件夹</span></button>
+        <div class="fchips" id="folder-chips"></div>
+      </div>
+      <button type="submit" class="send" id="go" title="开始（Enter）" aria-label="开始"><svg viewBox="0 0 24 24" width="19" height="19" aria-hidden="true"><path d="M12 19V5M5.5 11.5 12 5l6.5 6.5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+    </div>
   </form>
   <div class="starters" id="starters" hidden></div>
   <p class="status" id="status" hidden></p>
@@ -148,6 +185,7 @@ h1 { margin: 0 0 22px; text-align: center; font: 600 30px/1.3 var(--f-display); 
   <div id="models" hidden><p class="list-h" id="models-h">思维模型</p><div class="mlist" id="mlist"></div></div>
 </main>
 <div class="mpop" id="mpop" role="dialog" aria-label="模型与思考强度" hidden></div>
+<div class="fpop" id="fpop" role="dialog" aria-label="关联本地文件夹" hidden></div>
 <script src="/_vendor/purify.min.js"></script>
 <script type="application/json" id="home-data">__HOME_JSON__</script>
 <script type="application/json" id="i18n-data">__I18N_JSON__</script>
@@ -339,8 +377,185 @@ h1 { margin: 0 0 22px; text-align: center; font: 600 30px/1.3 var(--f-display); 
     $('projects-h').textContent = t('myLearning');
     $('models-h').textContent = t('mentalModels');
     $('mpop').setAttribute('aria-label', t('modelDialogAria'));
+    $('fpop').setAttribute('aria-label', t('folderDialogAria'));
+    $('btn-folders-text').textContent = t('attachFolder');
+    $('btn-folders').title = t('folderBtnTitle');
     renderStarters();
+    renderFolderChips();
   }
+
+  // ---------- 关联本地文件夹（首页新建主题前挂载，只读） ----------
+  const MAX_FOLDERS = 8;
+  let attachedFolders = [];
+  let pickUnsupported = false;
+  let folderBusy = false;
+  let folderErr = '';
+  const folderName = (p) => {
+    const clean = String(p || '').replace(/\/+$/, '');
+    if (!clean) return '/';
+    const i = clean.lastIndexOf('/');
+    return i >= 0 ? clean.slice(i + 1) || '/' : clean;
+  };
+  const shortPath = (p) => String(p || '').replace(/^\/(?:Users|home)\/[^/]+/, '~');
+  const normClientPath = (raw) => {
+    const s = String(raw || '').trim();
+    if (!s) return '';
+    if (s === '/' || s === '~') return s;
+    return s.replace(/\/+$/, '');
+  };
+  const recentList = () => (Array.isArray(cfg && cfg.recentFolders) ? cfg.recentFolders : []);
+  function folderErrText(code) {
+    const key = 'folderErr_' + code;
+    const translated = t(key);
+    return translated === key ? t('startErr') : translated;
+  }
+  function addAttachedFolder(raw) {
+    const p = normClientPath(raw);
+    if (!p || !(p.startsWith('/') || p === '~' || p.startsWith('~/'))) {
+      folderErr = folderErrText('invalid_path');
+      renderFolderPop();
+      return false;
+    }
+    if (attachedFolders.includes(p)) {
+      folderErr = '';
+      renderFolderChips();
+      renderFolderPop();
+      return true;
+    }
+    if (attachedFolders.length >= MAX_FOLDERS) {
+      folderErr = folderErrText('too_many');
+      renderFolderPop();
+      return false;
+    }
+    attachedFolders = attachedFolders.concat([p]);
+    folderErr = '';
+    renderFolderChips();
+    renderFolderPop();
+    return true;
+  }
+  function removeAttachedFolder(p) {
+    attachedFolders = attachedFolders.filter((x) => x !== p);
+    folderErr = '';
+    renderFolderChips();
+    renderFolderPop();
+  }
+  function renderFolderChips() {
+    $('folder-chips').innerHTML = attachedFolders.map((p) =>
+      '<span class="fchip" title="' + esc(p) + '"><svg class="fchip-ico" viewBox="0 0 24 24" width="13" height="13" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4.6l2 2H19a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7Z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>' +
+      '<span class="fchip-name">' + esc(folderName(p)) + '</span>' +
+      '<button type="button" class="fchip-x" data-rm-folder="' + esc(p) + '" title="' + esc(t('removeFolder')) + '" aria-label="' + esc(t('removeFolder')) + '">×</button></span>'
+    ).join('');
+  }
+  function renderFolderPop() {
+    const pop = $('fpop');
+    if (pop.hidden) return;
+    const prevIn = $('fpop-input');
+    const draft = prevIn ? prevIn.value : '';
+    const wasFocused = prevIn && document.activeElement === prevIn;
+    const recents = recentList();
+    pop.innerHTML =
+      (!pickUnsupported ? '<button type="button" class="fpop-pick" id="fpop-pick"' + (folderBusy ? ' disabled' : '') + '><svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4.6l2 2H19a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7Z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg><span>' + esc(t('chooseFolderFinder')) + '</span></button>' : '') +
+      '<div class="fpop-add"><input type="text" class="fpop-in" id="fpop-input" value="' + esc(draft) + '" placeholder="' + esc(t('folderPathPlaceholder')) + '" autocomplete="off" spellcheck="false"><button type="button" class="fpop-btn" id="fpop-add-btn">' + esc(t('addFolder')) + '</button></div>' +
+      (folderErr ? '<p class="fpop-err">' + esc(folderErr) + '</p>' : '') +
+      (recents.length ? '<div class="mpop-sec"><div class="mpop-label"><span>' + esc(t('recentFolders')) + '</span></div><div class="fpop-list">' +
+        recents.map((p) => {
+          const on = attachedFolders.includes(p);
+          return '<button type="button" class="fpop-item' + (on ? ' on' : '') + '" data-toggle-folder="' + esc(p) + '" title="' + esc(p) + '">' +
+            '<span class="fpop-mark">' + (on ? '✓' : '+') + '</span>' +
+            '<span class="fpop-meta"><span class="fpop-name">' + esc(folderName(p)) + '</span><span class="fpop-path">' + esc(shortPath(p)) + '</span></span></button>';
+        }).join('') + '</div></div>' : '') +
+      '<p class="fpop-hint">' + esc(t('folderReadOnlyHint')) + '</p>';
+    if (wasFocused) {
+      const nextIn = $('fpop-input');
+      if (nextIn) { nextIn.focus(); nextIn.setSelectionRange(draft.length, draft.length); }
+    }
+    positionFolderPop();
+  }
+  function positionFolderPop() {
+    const pop = $('fpop');
+    const r = $('btn-folders').getBoundingClientRect();
+    const formR = $('new').getBoundingClientRect();
+    const w = pop.offsetWidth || 360;
+    const h = pop.offsetHeight || 190;
+    const left = Math.max(12, Math.min(r.left, innerWidth - w - 12));
+    const below = Math.max(r.bottom, formR.bottom) + 8;
+    const top = below + h <= innerHeight - 12 ? below : Math.max(12, Math.min(r.top, formR.top) - h - 8);
+    pop.style.left = left + 'px';
+    pop.style.top = top + 'px';
+  }
+  function openFolderPop() {
+    closeModelPop();
+    folderErr = '';
+    $('fpop').hidden = false;
+    $('btn-folders').setAttribute('aria-expanded', 'true');
+    renderFolderPop();
+  }
+  function closeFolderPop() {
+    $('fpop').hidden = true;
+    $('btn-folders').setAttribute('aria-expanded', 'false');
+    folderErr = '';
+  }
+  async function pickFolderFromFinder() {
+    if (folderBusy) return;
+    if (location.protocol === 'file:') { folderErr = folderErrText('offline'); renderFolderPop(); return; }
+    folderBusy = true;
+    folderErr = '';
+    renderFolderPop();
+    try {
+      const r = await fetch('/api/pick-folder', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ lang: lang() }) });
+      const j = await r.json();
+      if (j && j.unsupported) { pickUnsupported = true; }
+      else if (j && j.cancelled) { /* 用户取消 */ }
+      else if (r.ok && j && j.path) {
+        if (Array.isArray(j.recentFolders)) cfg = Object.assign({}, cfg, { recentFolders: j.recentFolders });
+        addAttachedFolder(j.path);
+      } else {
+        folderErr = folderErrText((j && j.error) || 'pick_failed');
+      }
+    } catch {
+      folderErr = folderErrText('pick_failed');
+    } finally {
+      folderBusy = false;
+      renderFolderPop();
+    }
+  }
+  function submitManualFolder() {
+    const el = $('fpop-input');
+    if (!el) return;
+    const val = el.value.trim();
+    if (!val) { folderErr = folderErrText('invalid_path'); renderFolderPop(); return; }
+    if (addAttachedFolder(val)) {
+      const nextEl = $('fpop-input');
+      if (nextEl) nextEl.value = '';
+    }
+  }
+  $('btn-folders').addEventListener('click', (e) => {
+    e.stopPropagation();
+    if ($('fpop').hidden) openFolderPop(); else closeFolderPop();
+  });
+  $('folder-chips').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-rm-folder]');
+    if (!b) return;
+    e.stopPropagation();
+    removeAttachedFolder(b.dataset.rmFolder);
+  });
+  $('fpop').addEventListener('click', (e) => {
+    e.stopPropagation();
+    if (e.target.closest('#fpop-pick')) { pickFolderFromFinder(); return; }
+    if (e.target.closest('#fpop-add-btn')) { submitManualFolder(); return; }
+    const rec = e.target.closest('[data-toggle-folder]');
+    if (rec) {
+      const p = rec.dataset.toggleFolder;
+      if (attachedFolders.includes(p)) removeAttachedFolder(p); else addAttachedFolder(p);
+    }
+  });
+  $('fpop').addEventListener('keydown', (e) => {
+    if (e.target && e.target.id === 'fpop-input' && e.key === 'Enter') {
+      e.preventDefault();
+      e.stopPropagation();
+      submitManualFolder();
+    }
+  });
 
   // 写了一句话：开一个新项目，跳进去，让它回答这句话
   let busy = false;
@@ -351,12 +566,16 @@ h1 { margin: 0 0 22px; text-align: center; font: 600 30px/1.3 var(--f-display); 
     $('go').disabled = true;
     say('');
     try {
-      const r = await fetch('/api/new', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ q: text, lang: lang() }) });
+      const payload = attachedFolders.length ? { q: text, lang: lang(), folders: attachedFolders } : { q: text, lang: lang() };
+      const r = await fetch('/api/new', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
       const j = await r.json();
-      if (!r.ok || !j.slug) throw new Error(j.error || 'new');
+      if (!r.ok || !j.slug) throw new Error((j && j.error) || 'new');
       location.href = '/' + encodeURIComponent(j.slug) + '/?ask=' + encodeURIComponent(text);
-    } catch {
-      say(location.protocol === 'file:' ? t('offlineErr') : t('startErr'));
+    } catch (e) {
+      const code = e && e.message;
+      if (location.protocol === 'file:') say(t('offlineErr'));
+      else if (['invalid_path', 'not_found', 'not_directory', 'too_many'].includes(code)) say(folderErrText(code));
+      else say(t('startErr'));
       busy = false;
       $('go').disabled = false;
     }
@@ -414,6 +633,7 @@ h1 { margin: 0 0 22px; text-align: center; font: 600 30px/1.3 var(--f-display); 
   }
   function openModelPop() {
     if (!cfg) return;
+    closeFolderPop();
     $('mpop').hidden = false;
     $('btn-model').setAttribute('aria-expanded', 'true');
     renderModelPop();
@@ -427,6 +647,7 @@ h1 { margin: 0 0 22px; text-align: center; font: 600 30px/1.3 var(--f-display); 
     applyLangChrome();
     renderModelPill();
     renderModelPop();
+    renderFolderPop();
     render();
     if (!data.course) renderModels(true);
     if (!$('mpop').hidden) positionModelPop();
@@ -490,13 +711,22 @@ h1 { margin: 0 0 22px; text-align: center; font: 600 30px/1.3 var(--f-display); 
   });
   document.addEventListener('click', (e) => {
     if (!$('mpop').hidden && !$('mpop').contains(e.target) && !$('btn-model').contains(e.target)) closeModelPop();
+    if (!$('fpop').hidden && !$('fpop').contains(e.target) && !$('btn-folders').contains(e.target)) closeFolderPop();
   });
-  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('mpop').hidden) closeModelPop(); });
-  window.addEventListener('resize', () => { if (!$('mpop').hidden) positionModelPop(); });
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') {
+      if (!$('mpop').hidden) closeModelPop();
+      if (!$('fpop').hidden) closeFolderPop();
+    }
+  });
+  window.addEventListener('resize', () => {
+    if (!$('mpop').hidden) positionModelPop();
+    if (!$('fpop').hidden) positionFolderPop();
+  });
   applyLangChrome();
   renderModelPill();
 
-  const cfgSig = (c) => (c ? JSON.stringify([c.configRev || 0, c.lang, c.backend, c.model, c.effort, (c.backends || []).map((b) => [b.id, b.available, (b.models || []).length])]) : '');
+  const cfgSig = (c) => (c ? JSON.stringify([c.configRev || 0, c.lang, c.backend, c.model, c.effort, c.recentFolders || [], (c.backends || []).map((b) => [b.id, b.available, (b.models || []).length])]) : '');
   // 每隔几秒看一眼：新项目起好了标题就换上；页面代码改了，手上没在写就刷新
   async function poll() {
     if (document.visibilityState === 'hidden' || location.protocol === 'file:') return;
@@ -507,7 +737,13 @@ h1 { margin: 0 0 22px; text-align: center; font: 600 30px/1.3 var(--f-display); 
       const langChanged = !!(j.config && j.config.lang !== lang());
       const configChanged = !!(j.config && cfgSig(j.config) !== cfgSig(cfg));
       data = Object.assign(j, data.course ? { course: data.course } : {});
-      if (configChanged) { cfg = j.config; if (langChanged) applyLangChrome(); renderModelPill(); renderModelPop(); }
+      if (configChanged) {
+        cfg = j.config;
+        if (langChanged) applyLangChrome();
+        renderModelPill();
+        renderModelPop();
+        if (!$('fpop').hidden && !$('fpop').contains(document.activeElement)) renderFolderPop();
+      }
       render();
       if (!data.course) renderModels(langChanged);
     } catch { /* 服务暂时连不上，下一轮再试 */ }

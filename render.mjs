@@ -26,6 +26,7 @@ const FALLBACK_CONFIG = {
   effortLabel: 'High',
   resolvedModel: 'opus',
   configRev: 0,
+  recentFolders: [],
   backends: [
     {
       id: 'claude',

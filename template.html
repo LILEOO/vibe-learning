@@ -557,12 +557,45 @@ small { display: block; font-size: 12.5px; color: var(--ink-3); line-height: 1.5
 .mpop-seg button:disabled { opacity: .42; cursor: not-allowed; }
 .mpop-select { width: 100%; border: 1px solid var(--rule); border-radius: 8px; background: var(--paper); color: var(--ink); padding: 6px 8px; font: inherit; font-size: 13px; cursor: pointer; }
 .mpop-select:focus { outline: none; border-color: var(--accent); }
+/* 顶栏关联本地文件夹按钮与浮层 */
+.pill-folder { max-width: 170px; gap: 5px; }
+.pill-folder svg { flex: none; opacity: .82; }
+.pill-folder.has { border-color: color-mix(in srgb, var(--accent) 42%, var(--rule)); background: var(--accent-soft); color: var(--ink); }
+.pill-folder.has svg { color: var(--accent); opacity: 1; }
+.fpop { position: fixed; z-index: 65; width: min(360px, calc(100vw - 24px)); max-height: calc(100vh - 24px); overflow-y: auto; padding: 12px; border: 1px solid var(--rule); border-radius: 12px; background: var(--sheet); box-shadow: var(--shadow), 0 12px 32px rgba(22, 32, 43, .14); display: flex; flex-direction: column; gap: 10px; font-size: 13px; color: var(--ink); }
+.fpop-pick { width: 100%; display: inline-flex; align-items: center; justify-content: center; gap: 7px; border: 1px solid color-mix(in srgb, var(--accent) 42%, var(--rule)); border-radius: 8px; background: var(--accent-soft); color: var(--accent); padding: 7px 10px; font-size: 13px; font-weight: 500; cursor: pointer; transition: background .12s, border-color .12s; }
+.fpop-pick:hover:not(:disabled) { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 16%, var(--sheet)); }
+.fpop-pick:disabled { opacity: .55; cursor: wait; }
+.fpop-add { display: flex; gap: 6px; }
+.fpop-in { flex: 1; min-width: 0; border: 1px solid var(--rule); border-radius: 8px; background: var(--paper); color: var(--ink); padding: 6px 9px; font: 12px/1.4 var(--f-mono); }
+.fpop-in:focus { outline: none; border-color: var(--accent); background: var(--sheet); }
+.fpop-btn { flex: none; border: 1px solid var(--rule); border-radius: 8px; background: var(--paper); color: var(--ink); padding: 6px 11px; font-size: 12.5px; font-weight: 500; cursor: pointer; }
+.fpop-btn:hover:not(:disabled) { border-color: var(--ink-3); background: var(--sheet); }
+.fpop-btn:disabled { opacity: .5; cursor: default; }
+.fpop-err { margin: -2px 0 0; color: var(--r-contrast); font-size: 12px; line-height: 1.45; }
+.fpop-list { display: flex; flex-direction: column; gap: 4px; }
+.fpop-row { display: flex; align-items: center; gap: 8px; padding: 6px 8px; border: 1px solid var(--rule); border-radius: 8px; background: var(--paper); }
+.fpop-row-ico { flex: none; color: var(--accent); }
+.fpop-item { display: flex; align-items: center; gap: 8px; width: 100%; border: 0; border-radius: 8px; background: none; padding: 6px 8px; text-align: left; cursor: pointer; color: inherit; transition: background .1s; }
+.fpop-item:hover:not(:disabled) { background: var(--paper); }
+.fpop-item:disabled { opacity: .5; cursor: default; }
+.fpop-meta { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.fpop-name { font-size: 12.5px; font-weight: 600; color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fpop-path { font: 11px/1.35 var(--f-mono); color: var(--ink-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fpop-rm { flex: none; display: grid; place-items: center; width: 22px; height: 22px; border: 0; border-radius: 6px; background: none; color: var(--ink-3); cursor: pointer; font-size: 15px; line-height: 1; }
+.fpop-rm:hover:not(:disabled) { background: color-mix(in srgb, var(--r-contrast) 14%, transparent); color: var(--r-contrast); }
+.fpop-mark { flex: none; font-size: 13px; font-weight: 600; color: var(--accent); width: 16px; text-align: center; }
+.fpop-empty { margin: 0; padding: 6px 2px; font-size: 12px; color: var(--ink-3); }
+.fpop-hint { margin: 0; font-size: 11.5px; line-height: 1.45; color: var(--ink-3); }
 
 @media (max-width: 720px) {
+  .top { gap: 8px 10px; }
+  .crumbs { min-width: 120px; }
   .grid { padding-left: 14px; padding-right: 14px; }
   .a { padding: 16px; }
   .q { font-size: 18px; }
   .pill { max-width: calc(100vw - 32px); padding: 4px 10px; font-size: 12px; }
+  .pill-folder { max-width: 128px; }
 }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { transition: none !important; animation: none !important; }
@@ -577,6 +610,7 @@ small { display: block; font-size: 12.5px; color: var(--ink-3); line-height: 1.5
     <nav class="parts-nav" id="parts-nav" aria-label="这一集分几段" hidden><button type="button" data-part="pre">预习</button><button type="button" data-part="learn">学</button><button type="button" data-part="review">复习</button></nav>
     <button type="button" class="btn" id="btn-video" hidden>视频</button>
     <button type="button" class="btn" id="btn-retells" data-go="~r" hidden>复述</button>
+    <button type="button" class="pill pill-folder" id="btn-folders" aria-haspopup="dialog" aria-expanded="false" title="关联本地文件夹（只读）"><svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4.6l2 2H19a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7Z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg><span class="pill-text" id="folders-text" hidden></span></button>
     <button type="button" class="btn" id="btn-map" title="所有页和问题画成一张地图">地图</button>
     <button type="button" class="pill" id="btn-model" aria-haspopup="dialog" aria-expanded="false" hidden><span class="pill-dot" id="model-dot"></span><span class="pill-text" id="model-text"></span><svg class="pill-caret" viewBox="0 0 12 12" width="11" height="11" aria-hidden="true"><path d="M3 4.5 6 7.5l3-3" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
     <button type="button" class="pill pill-lang" id="btn-lang" title="切换到英文">EN</button>
@@ -601,6 +635,7 @@ small { display: block; font-size: 12.5px; color: var(--ink-3); line-height: 1.5
 <div class="selbar" id="selbar" role="toolbar" aria-label="选中的这段" hidden></div>
 <div class="cpop" id="cpop" role="menu" aria-label="给这一页标颜色" hidden></div>
 <div class="mpop" id="mpop" role="dialog" aria-label="模型与思考强度" hidden></div>
+<div class="fpop" id="fpop" role="dialog" aria-label="关联本地文件夹" hidden></div>
 <div class="modal" id="modal" hidden><div class="modal-box" role="dialog" aria-modal="true" aria-labelledby="modal-title"><div class="modal-head"><b id="modal-title"></b><button type="button" class="btn sm" id="modal-close">关闭</button></div><div class="modal-body" id="modal-body"></div></div></div>
 <div class="toast" id="toast" role="status" hidden></div>
 <div class="vid" id="vid" hidden><div class="vid-head" id="vid-head"><b id="vid-title">视频</b><button type="button" class="btn sm" id="vid-size">放大</button><button type="button" class="btn sm" id="vid-close">关闭</button></div><video id="vid-el" controls preload="none" playsinline></video></div>
@@ -2287,6 +2322,7 @@ small { display: block; font-size: 12.5px; color: var(--ink-3); line-height: 1.5
     $('selbar').setAttribute('aria-label', L('selbarAria'));
     $('cpop').setAttribute('aria-label', L('cpopAria'));
     $('mpop').setAttribute('aria-label', L('modelDialogAria'));
+    $('fpop').setAttribute('aria-label', L('folderDialogAria'));
   }
   function renderModelPill() {
     const btn = $('btn-model');
@@ -2332,6 +2368,7 @@ small { display: block; font-size: 12.5px; color: var(--ink-3); line-height: 1.5
   }
   function openModelPop() {
     if (!CONFIG) return;
+    closeFolderPop();
     $('mpop').hidden = false;
     $('btn-model').setAttribute('aria-expanded', 'true');
     renderModelPop();
@@ -2340,6 +2377,224 @@ small { display: block; font-size: 12.5px; color: var(--ink-3); line-height: 1.5
   function closeModelPop() {
     $('mpop').hidden = true;
     $('btn-model').setAttribute('aria-expanded', 'false');
+  }
+
+  // ---------- 顶栏关联本地文件夹管理器（只读） ----------
+  const MAX_FOLDERS = 8;
+  let folderBusy = false;
+  let pickUnsupported = false;
+  let folderErr = '';
+  const folderName = (p) => {
+    const cleanP = String(p || '').replace(/\/+$/, '');
+    if (!cleanP) return '/';
+    const idx = cleanP.lastIndexOf('/');
+    return idx >= 0 ? cleanP.slice(idx + 1) || '/' : cleanP;
+  };
+  const shortPath = (p) => String(p || '').replace(/^\/(?:Users|home)\/[^/]+/, '~');
+  const normClientPath = (raw) => {
+    const s = String(raw || '').trim();
+    if (!s) return '';
+    if (s === '/' || s === '~') return s;
+    return s.replace(/\/+$/, '');
+  };
+  const topicLocalFolders = () => arr(TOPIC && TOPIC.sources)
+    .filter((s) => s && typeof s.path === 'string' && s.path.trim())
+    .map((s) => s.path.trim());
+  const folderErrText = (code) => {
+    const key = 'folderErr_' + code;
+    const translated = L(key);
+    return translated === key ? L('toastSaveFailed') : translated;
+  };
+  function renderFoldersPill() {
+    const btn = $('btn-folders');
+    const txt = $('folders-text');
+    const dirs = topicLocalFolders();
+    btn.classList.toggle('has', dirs.length > 0);
+    if (!dirs.length) {
+      txt.hidden = true;
+      txt.textContent = '';
+      btn.title = L('folderBtnTitle');
+      btn.setAttribute('aria-label', L('folderBtnTitle'));
+    } else if (dirs.length === 1) {
+      txt.hidden = false;
+      txt.textContent = folderName(dirs[0]);
+      btn.title = L('folderCountTitle', { n: 1 }) + '\n' + dirs[0];
+      btn.setAttribute('aria-label', L('folderCountTitle', { n: 1 }) + ': ' + folderName(dirs[0]));
+    } else {
+      txt.hidden = false;
+      txt.textContent = String(dirs.length);
+      btn.title = L('folderCountTitle', { n: dirs.length }) + '\n' + dirs.join('\n');
+      btn.setAttribute('aria-label', L('folderCountTitle', { n: dirs.length }));
+    }
+  }
+  function renderFolderPop() {
+    const pop = $('fpop');
+    if (pop.hidden) return;
+    const prevIn = $('fpop-input');
+    const draft = prevIn ? prevIn.value : '';
+    const wasFocused = prevIn && document.activeElement === prevIn;
+    const dirs = topicLocalFolders();
+    const attachedSet = new Set(dirs.map(normClientPath));
+    const recents = arr(CONFIG && CONFIG.recentFolders).filter((p) => !attachedSet.has(normClientPath(p)));
+    pop.innerHTML =
+      '<div class="mpop-sec"><div class="mpop-label"><span>' + esc(L('attachedFolders')) + (dirs.length ? ' (' + dirs.length + '/' + MAX_FOLDERS + ')' : '') + '</span></div>' +
+      (dirs.length
+        ? '<div class="fpop-list">' + dirs.map((p) =>
+            '<div class="fpop-row" title="' + esc(p) + '">' +
+            '<svg class="fpop-row-ico" viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4.6l2 2H19a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7Z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>' +
+            '<span class="fpop-meta"><span class="fpop-name">' + esc(folderName(p)) + '</span><span class="fpop-path">' + esc(shortPath(p)) + '</span></span>' +
+            '<button type="button" class="fpop-rm" data-rm-folder="' + esc(p) + '" title="' + esc(L('removeFolder')) + '" aria-label="' + esc(L('removeFolder')) + '"' + (folderBusy ? ' disabled' : '') + '>×</button></div>'
+          ).join('') + '</div>'
+        : '<p class="fpop-empty">' + esc(L('noFoldersAttached')) + '</p>') +
+      '</div>' +
+      (!pickUnsupported ? '<button type="button" class="fpop-pick" id="fpop-pick"' + (folderBusy ? ' disabled' : '') + '><svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4.6l2 2H19a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7Z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg><span>' + esc(L('chooseFolderFinder')) + '</span></button>' : '') +
+      '<div class="fpop-add"><input type="text" class="fpop-in" id="fpop-input" value="' + esc(draft) + '" placeholder="' + esc(L('folderPathPlaceholder')) + '" autocomplete="off" spellcheck="false"><button type="button" class="fpop-btn" id="fpop-add-btn"' + (folderBusy ? ' disabled' : '') + '>' + esc(L('addFolder')) + '</button></div>' +
+      (folderErr ? '<p class="fpop-err">' + esc(folderErr) + '</p>' : '') +
+      (recents.length ? '<div class="mpop-sec"><div class="mpop-label"><span>' + esc(L('recentFolders')) + '</span></div><div class="fpop-list">' +
+        recents.map((p) =>
+          '<button type="button" class="fpop-item" data-add-recent="' + esc(p) + '" title="' + esc(p) + '"' + (folderBusy ? ' disabled' : '') + '>' +
+          '<span class="fpop-mark">+</span>' +
+          '<span class="fpop-meta"><span class="fpop-name">' + esc(folderName(p)) + '</span><span class="fpop-path">' + esc(shortPath(p)) + '</span></span></button>'
+        ).join('') + '</div></div>' : '') +
+      '<p class="fpop-hint">' + esc(L('folderReadOnlyHint')) + '</p>';
+    if (wasFocused) {
+      const nextIn = $('fpop-input');
+      if (nextIn) { nextIn.focus(); nextIn.setSelectionRange(draft.length, draft.length); }
+    }
+    positionFolderPop();
+  }
+  function positionFolderPop() {
+    const pop = $('fpop');
+    const r = $('btn-folders').getBoundingClientRect();
+    const w = pop.offsetWidth || 360;
+    const h = pop.offsetHeight || 220;
+    const left = Math.max(12, Math.min(r.right - w, innerWidth - w - 12));
+    const top = Math.max(12, Math.min(r.bottom + 8, innerHeight - h - 12));
+    pop.style.left = left + 'px';
+    pop.style.top = top + 'px';
+  }
+  function openFolderPop() {
+    closeModelPop();
+    closeColorPop();
+    folderErr = '';
+    $('fpop').hidden = false;
+    $('btn-folders').setAttribute('aria-expanded', 'true');
+    renderFolderPop();
+  }
+  function closeFolderPop() {
+    $('fpop').hidden = true;
+    $('btn-folders').setAttribute('aria-expanded', 'false');
+    folderErr = '';
+  }
+  async function attachLocalFolder(rawPath) {
+    const p = normClientPath(rawPath);
+    if (!p || !(p.startsWith('/') || p === '~' || p.startsWith('~/'))) {
+      folderErr = folderErrText('invalid_path');
+      renderFolderPop();
+      return false;
+    }
+    if (!/^https?:$/.test(location.protocol)) {
+      const existing = arr(TOPIC.sources);
+      const localCount = existing.filter((s) => s && typeof s.path === 'string' && s.path.trim()).length;
+      if (!existing.some((s) => s && typeof s.path === 'string' && normClientPath(s.path) === p)) {
+        if (localCount >= MAX_FOLDERS) { folderErr = folderErrText('too_many'); renderFolderPop(); return false; }
+        TOPIC.sources = existing.concat([{ path: p, note: '' }]);
+      }
+      folderErr = '';
+      renderFoldersPill();
+      renderFolderPop();
+      return true;
+    }
+    if (folderBusy) return false;
+    folderBusy = true;
+    folderErr = '';
+    renderFolderPop();
+    try {
+      const r = await fetch('api/sources', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ path: p }) });
+      const j = await r.json();
+      if (!r.ok) {
+        folderErr = folderErrText((j && j.error) || 'invalid_path');
+        return false;
+      }
+      if (Array.isArray(j.sources)) TOPIC.sources = j.sources;
+      if (Array.isArray(j.recentFolders)) CONFIG = Object.assign({}, CONFIG, { recentFolders: j.recentFolders });
+      folderErr = '';
+      renderFoldersPill();
+      return true;
+    } catch {
+      folderErr = folderErrText('offline');
+      return false;
+    } finally {
+      folderBusy = false;
+      renderFolderPop();
+    }
+  }
+  async function detachLocalFolder(targetPath) {
+    const p = normClientPath(targetPath);
+    if (!p) return;
+    if (!/^https?:$/.test(location.protocol)) {
+      TOPIC.sources = arr(TOPIC.sources).filter((s) => !(s && typeof s.path === 'string' && normClientPath(s.path) === p));
+      folderErr = '';
+      renderFoldersPill();
+      renderFolderPop();
+      return;
+    }
+    if (folderBusy) return;
+    folderBusy = true;
+    folderErr = '';
+    renderFolderPop();
+    try {
+      const r = await fetch('api/sources?path=' + encodeURIComponent(p), { method: 'DELETE' });
+      const j = await r.json();
+      if (!r.ok) {
+        folderErr = folderErrText((j && j.error) || 'invalid_path');
+      } else if (Array.isArray(j.sources)) {
+        TOPIC.sources = j.sources;
+        renderFoldersPill();
+      }
+    } catch {
+      folderErr = folderErrText('offline');
+    } finally {
+      folderBusy = false;
+      renderFolderPop();
+    }
+  }
+  async function pickFolderFromFinder() {
+    if (folderBusy) return;
+    if (!/^https?:$/.test(location.protocol)) { folderErr = folderErrText('offline'); renderFolderPop(); return; }
+    folderBusy = true;
+    folderErr = '';
+    renderFolderPop();
+    let picked = '';
+    try {
+      const r = await fetch('/api/pick-folder', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ lang: lang() }) });
+      const j = await r.json();
+      if (j && j.unsupported) pickUnsupported = true;
+      else if (j && j.cancelled) { /* 用户取消 */ }
+      else if (r.ok && j && j.path) {
+        picked = j.path;
+        if (Array.isArray(j.recentFolders)) CONFIG = Object.assign({}, CONFIG, { recentFolders: j.recentFolders });
+      } else {
+        folderErr = folderErrText((j && j.error) || 'pick_failed');
+      }
+    } catch {
+      folderErr = folderErrText('pick_failed');
+    } finally {
+      folderBusy = false;
+    }
+    if (picked) await attachLocalFolder(picked);
+    else renderFolderPop();
+  }
+  async function submitManualFolder() {
+    const el = $('fpop-input');
+    if (!el) return;
+    const val = el.value.trim();
+    if (!val) { folderErr = folderErrText('invalid_path'); renderFolderPop(); return; }
+    const ok = await attachLocalFolder(val);
+    if (ok) {
+      const nextEl = $('fpop-input');
+      if (nextEl) nextEl.value = '';
+    }
   }
   async function syncSpecForLang(nextLang) {
     if (!/^https?:$/.test(location.protocol)) return;
@@ -2352,6 +2607,8 @@ small { display: block; font-size: 12.5px; color: var(--ink-3); line-height: 1.5
     applyLangChrome();
     renderModelPill();
     renderModelPop();
+    renderFoldersPill();
+    if (!$('fpop').hidden && (langChanged || !$('fpop').contains(document.activeElement))) renderFolderPop();
     renderComposer();
     if (langChanged) {
       renderCrumbs();
@@ -2432,14 +2689,39 @@ small { display: block; font-size: 12.5px; color: var(--ink-3); line-height: 1.5
   $('mpop').addEventListener('change', (e) => {
     if (e.target && e.target.id === 'mpop-model') saveConfig({ model: e.target.value });
   });
+  $('btn-folders').addEventListener('click', (e) => {
+    e.stopPropagation();
+    if ($('fpop').hidden) openFolderPop(); else closeFolderPop();
+  });
+  $('fpop').addEventListener('click', (e) => {
+    e.stopPropagation();
+    if (e.target.closest('#fpop-pick')) { pickFolderFromFinder(); return; }
+    if (e.target.closest('#fpop-add-btn')) { submitManualFolder(); return; }
+    const rm = e.target.closest('[data-rm-folder]');
+    if (rm && !rm.disabled) { detachLocalFolder(rm.dataset.rmFolder); return; }
+    const rec = e.target.closest('[data-add-recent]');
+    if (rec && !rec.disabled) { attachLocalFolder(rec.dataset.addRecent); }
+  });
+  $('fpop').addEventListener('keydown', (e) => {
+    if (e.target && e.target.id === 'fpop-input' && e.key === 'Enter') {
+      e.preventDefault();
+      e.stopPropagation();
+      submitManualFolder();
+    }
+  });
   document.addEventListener('click', (e) => {
     if (!$('mpop').hidden && !$('mpop').contains(e.target) && !$('btn-model').contains(e.target)) closeModelPop();
+    if (!$('fpop').hidden && !$('fpop').contains(e.target) && !$('btn-folders').contains(e.target)) closeFolderPop();
   });
-  window.addEventListener('resize', () => { if (!$('mpop').hidden) positionModelPop(); });
+  window.addEventListener('resize', () => {
+    if (!$('mpop').hidden) positionModelPop();
+    if (!$('fpop').hidden) positionFolderPop();
+  });
   applyLangChrome();
   renderModelPill();
+  renderFoldersPill();
 
-  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') { $('modal').hidden = true; hideBar(); closeColorPop(); closeModelPop(); closeMap(); } });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') { $('modal').hidden = true; hideBar(); closeColorPop(); closeModelPop(); closeFolderPop(); closeMap(); } });
 
   // ---------- 启动 ----------
   S.page = pageFromHash();
@@ -2588,6 +2870,8 @@ small { display: block; font-size: 12.5px; color: var(--ink-3); line-height: 1.5
       if (!j || !j.topic) return;
       TOPIC = j.topic;
       document.title = TOPIC.title || document.title;
+      renderFoldersPill();
+      if (!$('fpop').hidden && !$('fpop').contains(document.activeElement)) renderFolderPop();
       if (S.pending) renderCrumbs(); else renderStream();
     } catch { /* 下一轮再说 */ }
   }
